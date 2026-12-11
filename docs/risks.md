@@ -99,3 +99,14 @@ Note sulla cattura del DH16AFSH:
   - Media_ID 97:34:23, lo stesso del disco finalizzato: probabilmente stessa marca di supporti.
 
 Esito: il DH16AFSH è il Drive di scrittura (D9 rivista il 2026-12-11) e l'iHAS124 non è disponibile. Rischio residuo: la verifica avviene sullo stesso Drive che ha scritto.
+
+## R5. Cue sheet SAO e sessione di scrittura (v2, B2)
+
+Rischio: la codifica del cue sheet (TNO, INDEX e MSF in BCD, MCN e ISRC come voci ADR 2 e 3, forma dati 0x00 per l'audio dall'host e 0x01 per lead-in e lead-out) segue MMC ed è coperta dai test con il Fake_Transport, ma non è ancora confermata sul DH16AFSH. Un Drive che si aspetta valori binari invece di BCD rifiuterebbe SEND CUE SHEET con 05/24/00 o scriverebbe un indice sbagliato.
+
+Mitigazioni:
+- Il primo Burn_Job è sempre un Test_Write (B2): il laser non scrive e il disco resta vuoto, controllato con READ DISC INFORMATION dopo la chiusura.
+- `BurnSession` rilegge la pagina 0x05 dopo MODE SELECT e si ferma se il Drive non ha accettato SAO e Test_Write.
+- Il test hardware `TestWriteHardwareTests` stampa il cue sheet in esadecimale, per confrontarlo con quello di un altro programma in caso di rifiuto.
+
+Da chiudere con l'esito del task 2.8 sul DH16AFSH.

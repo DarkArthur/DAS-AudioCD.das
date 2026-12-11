@@ -43,22 +43,24 @@ Regole trasversali:
   - [ ] 1.13 Checkpoint B1: condizioni del Requirement 19.1; `dotnet test --filter "Category!=Hardware&Category!=Performance"` con 0 falliti; test hardware di 1.3 superati su entrambi i Drive
 
 - [ ] 2. B2: Comandi di scrittura, Cue_Sheet e Test_Write
-  - [ ] 2.1 Comandi `ModeSelect10` (pagina 0x05), `SendCueSheet`, `Write10`, `SynchronizeCache`, `Blank`, `PreventAllowMediumRemoval`, `SetCdSpeed` con velocità di scrittura; fixture e test
+  - [x] 2.1 Comandi `ModeSelect10` (pagina 0x05), `SendCueSheet`, `Write10`, `SynchronizeCache`, `Blank`, `PreventAllowMediumRemoval`, `SetCdSpeed` con velocità di scrittura; fixture e test
     - _Requirements: 6.1, 6.3, 6.4_
-  - [ ] 2.2 `WriteBlockPlanner` e Property 10 (WRITE contigui entro `MaxTransferBytes`)
+  - [x] 2.2 `WriteBlockPlanner` e Property 10 (WRITE contigui entro `MaxTransferBytes`)
     - _Requirements: 6.2, 7.4_
-  - [ ] 2.3 `CueSheetBuilder` (lead-in, indici, MCN, ISRC, lead-out, CTL) e Property 4, Property 5
+  - [x] 2.3 `CueSheetBuilder` (lead-in, indici, MCN, ISRC, lead-out, CTL) e Property 4, Property 5
     - _Requirements: 7.1, 7.2, 7.5_
-  - [ ] 2.4 `IExclusiveAccess` su `WinScsiPassThrough` (lock/dismount/unlock del volume) e simulazione nel Fake_Transport; `IPowerRequest` nell'App
+  - [x] 2.4 `IExclusiveAccess` su `WinScsiPassThrough` (lock/dismount/unlock del volume) e simulazione nel Fake_Transport; `IPowerRequest` nell'App
     - _Requirements: 9.2, 13.1_
-  - [ ] 2.5 `DiscImageBuilder` (decodifica, layout, spazio libero, SHA-256 per traccia) e `BurnPipeline` (canale bounded dalla Disc_Image)
+  - [x] 2.5 `DiscImageBuilder` (decodifica, layout, spazio libero, SHA-256 per traccia) e `BurnPipeline` (canale bounded dalla Disc_Image)
     - _Requirements: 9.3, 9.10_
-  - [ ] 2.6 `BurnSession`: sequenza completa, retry su 02/04/08, SYNCHRONIZE CACHE con attesa, rilascio in `finally`, `BurnProgress`; test passo per passo con Fake_Transport per ogni comando ed errore
+  - [x] 2.6 `BurnSession`: sequenza completa, retry su 02/04/08, SYNCHRONIZE CACHE con attesa, rilascio in `finally`, `BurnProgress`; test passo per passo con Fake_Transport per ogni comando ed errore
     - _Requirements: 7.3, 9.1, 9.4-9.9, 10, 13.3, 17.2_
-  - [ ] 2.7 Vista Masterizza: riepilogo e conferma, Test_Write (predefinito al primo Burn_Job per coppia Drive/produttore), avanzamento e buffer con `DasChartView`, chiusura della finestra bloccata durante il lavoro
+  - [x] 2.7 Vista Masterizza: riepilogo e conferma, Test_Write (predefinito al primo Burn_Job per coppia Drive/produttore), avanzamento e buffer con `DasChartView`, chiusura della finestra bloccata durante il lavoro
     - _Requirements: 9.1, 9.4, 10.1, 10.2, 15.3_
+    - Nota: in B2 il Test_Write è sempre attivo e non modificabile; la regola "predefinito al primo Burn_Job per coppia Drive/produttore" si applica da B3, quando la scrittura reale è abilitata.
   - [ ] 2.8 Test hardware: Test_Write completo sul DH16AFSH con supporto vuoto prima e dopo
     - _Requirements: 10.2, 10.3, 17.3_
+    - `TestWriteHardwareTests` (categoria `Hardware`, variabili `DISCCHECK_HW_DRIVE` e `DISCCHECK_HW_BURN_SOURCE`): in attesa dell'esecuzione da amministratore con un CD-R vuoto.
   - [ ] 2.9 Checkpoint B2: condizioni del Requirement 19.2
 
 - [ ] 3. B3: Prima masterizzazione reale e ciclo di qualità (release 2.0.0)

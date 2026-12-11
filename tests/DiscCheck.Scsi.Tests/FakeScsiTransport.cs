@@ -17,7 +17,8 @@ public sealed class FakeScsiTransport : IScsiTransport
         public static Response Failure(TransportError error) => new(new ScsiResult(0, null, 0, error), []);
     }
 
-    public sealed record Call(byte[] Cdb, DataDirection Direction, TimeSpan Timeout);
+    /// <summary>A command received; <see cref="DataOut"/> holds the payload of data-out commands.</summary>
+    public sealed record Call(byte[] Cdb, DataDirection Direction, TimeSpan Timeout, byte[]? DataOut = null);
 
     private readonly Dictionary<string, Queue<Response>> _byCdb = new();
     private readonly Queue<Response> _sequence = new();
@@ -58,7 +59,7 @@ public sealed class FakeScsiTransport : IScsiTransport
 
     public ScsiResult Execute(ReadOnlySpan<byte> cdb, Span<byte> data, DataDirection direction, TimeSpan timeout)
     {
-        _calls.Add(new Call(cdb.ToArray(), direction, timeout));
+        _calls.Add(new Call(cdb.ToArray(), direction, timeout, direction == DataDirection.Out ? data.ToArray() : null));
 
         var response = Next(Convert.ToHexString(cdb));
         if (response is null)

@@ -12,20 +12,27 @@ public sealed class SourceProbe(IFlacDecoder flac)
 {
     public static readonly IReadOnlyList<string> AudioExtensions = [".flac", ".wav"];
 
+    /// <summary>Opens a Sorgente file as decoded PCM.</summary>
+    /// <exception cref="SourceFileException">Missing, unreadable, not decodable or unsupported file.</exception>
+    public PcmStream Open(string path)
+    {
+        if (!File.Exists(path))
+            throw new SourceFileException(path, SourceFileFailure.Unreadable, "file inesistente");
+
+        return Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".flac" => flac.Decode(path),
+            ".wav" => WavReader.Open(path),
+            _ => throw new SourceFileException(path, SourceFileFailure.UnsupportedFormat, "estensione non supportata"),
+        };
+    }
+
     /// <summary>Length and format of <paramref name="path"/>; a file that cannot be used yields <see cref="SourceInfo.Error"/>.</summary>
     public SourceInfo Inspect(string path)
     {
         try
         {
-            if (!File.Exists(path))
-                throw new SourceFileException(path, SourceFileFailure.Unreadable, "file inesistente");
-
-            using PcmStream stream = Path.GetExtension(path).ToLowerInvariant() switch
-            {
-                ".flac" => flac.Decode(path),
-                ".wav" => WavReader.Open(path),
-                _ => throw new SourceFileException(path, SourceFileFailure.UnsupportedFormat, "estensione non supportata"),
-            };
+            using PcmStream stream = Open(path);
             return new SourceInfo(path, stream.TotalFrames, stream.Format);
         }
         catch (SourceFileException e)

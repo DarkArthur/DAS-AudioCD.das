@@ -4,6 +4,7 @@ using DiscCheck.App.ViewModels;
 using DiscCheck.Burn;
 using DiscCheck.Core;
 using DiscCheck.Core.Burning;
+using DiscCheck.Scsi.Tests;
 using DiscCheck.Scsi.Drives;
 using FluentAssertions;
 using NSubstitute;
@@ -40,7 +41,8 @@ public sealed class BurnViewModelTests : IDisposable
         w.Write(new byte[dataBytes]);
     }
 
-    private static (BurnViewModel Vm, DriveViewModel Drives, IScsiTransportFactory Factory) Create(DriveOperationGate? gate = null)
+    private static (BurnViewModel Vm, DriveViewModel Drives, IScsiTransportFactory Factory) Create(
+        DriveOperationGate? gate = null, IPowerRequest? power = null)
     {
         var enumerator = Substitute.For<IDriveEnumerator>();
         var info = new DriveInfoEx('K', "HL-DT-ST", "DVDRAM GH24NSD1", "LG00", true, [], 0, null, null, null, null);
@@ -48,7 +50,7 @@ public sealed class BurnViewModelTests : IDisposable
         var drives = new DriveViewModel(enumerator, Substitute.For<IDriveResetService>());
         var factory = Substitute.For<IScsiTransportFactory>();
         var vm = new BurnViewModel(drives, factory, new SourceProbe(Substitute.For<IFlacDecoder>()),
-                                   new StartupInfo(true, true, null), gate: gate);
+                                   new StartupInfo(true, true, null), gate: gate, power: power);
         return (vm, drives, factory);
     }
 
@@ -125,5 +127,116 @@ public sealed class BurnViewModelTests : IDisposable
 
         vm.ErrorMessage.Should().Contain("Scansione");
         factory.DidNotReceiveWithAnyArgs().Open(default);
+    }
+
+    private async Task<(BurnViewModel Vm, FakeBurner Burner, IPowerRequest Power, IDisposable PowerLease)> ReadyToBurn(
+        DriveOperationGate? gate = null)
+    {
+        Wav("01.wav", 588 * 400);
+        Wav("02.wav", 588 * 400);
+        var power = Substitute.For<IPowerRequest>();
+        var powerLease = Substitute.For<IDisposable>();
+        power.Acquire().Returns(powerLease);
+        var (vm, drives, factory) = Create(gate, power);
+        vm.ImageFolder = Path.Combine(_dir, "image");
+        var burner = new FakeBurner();
+        factory.Open('K').Returns(burner);
+        await drives.RefreshAsync();
+        await vm.ImportFolderAsync(_dir);
+        await vm.ReadCapabilitiesAsync();
+        return (vm, burner, power, powerLease);
+    }
+
+    [Fact]
+    public async Task Burn_IsBlockedUntilCapabilitiesAreRead()
+    {
+        Wav("01.wav", 588 * 400);
+        var (vm, drives, _) = Create();
+        await drives.RefreshAsync();
+        await vm.ImportFolderAsync(_dir);
+
+        vm.PrepareBurnCommand.CanExecute(null).Should().BeFalse();
+        vm.BurnBlockedReason().Should().Contain("capacità di scrittura");
+    }
+
+    [Fact]
+    public async Task Capabilities_OfferTheDriveSpeeds_SlowestFirst_AndTestWriteIsForced()
+    {
+        var (vm, _, _, _) = await ReadyToBurn();
+
+        vm.WriteSpeeds.Select(s => s.X).Should().Equal(16, 24, 32);
+        vm.SelectedWriteSpeed!.X.Should().Be(16);
+        vm.TestWrite.Should().BeTrue();
+        vm.TestWriteEditable.Should().BeFalse();
+        vm.PrepareBurnCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Prepare_ShowsTheSummary_AndSendsNoCommand()
+    {
+        var (vm, burner, _, _) = await ReadyToBurn();
+        int before = burner.Cdbs.Count;
+
+        vm.PrepareBurn();
+
+        vm.IsConfirming.Should().BeTrue();
+        vm.ConfirmationLines.Should().Contain(l => l.StartsWith("Drive: K:"));
+        vm.ConfirmationLines.Should().Contain(l => l.StartsWith("Velocità: 16x"));
+        vm.ConfirmationLines.Should().Contain(l => l.Contains("Test_Write"));
+        burner.Cdbs.Should().HaveCount(before);
+
+        vm.CancelPrepare();
+        vm.IsConfirming.Should().BeFalse();
+        burner.Cdbs.Should().HaveCount(before);
+    }
+
+    [Fact]
+    public async Task ConfirmedTestWrite_RunsTheSession_AndCleansUp()
+    {
+        var gate = new DriveOperationGate();
+        var (vm, burner, power, powerLease) = await ReadyToBurn(gate);
+        vm.PrepareBurn();
+
+        await vm.ConfirmBurnAsync();
+
+        vm.BurnResult.Should().NotBeNull();
+        vm.BurnSucceeded.Should().BeTrue(vm.BurnResult);
+        vm.IsBurning.Should().BeFalse();
+        burner.ModeSelectPage![2].Should().Be(0x40 | 0x10 | 0x02, "BUFE, Test_Write, SAO");
+        burner.Writes[0].Lba.Should().Be(-150);
+        burner.Writes.Sum(w => w.Sectors).Should().Be(150 + 400 + 400,
+            "the 2 s pause before track 1 and two tracks without a pause between them");
+        burner.TrayPrevented.Should().BeFalse();
+        burner.UnlockCalled.Should().BeTrue();
+        power.Received(1).Acquire();
+        powerLease.Received(1).Dispose();
+        gate.BusyWith('K').Should().BeNull();
+        Directory.EnumerateFiles(vm.ImageFolder).Should().BeEmpty("the temporary image is deleted");
+    }
+
+    [Fact]
+    public async Task Confirm_IsRefusedWhileTheDriveIsBusy()
+    {
+        var gate = new DriveOperationGate();
+        var (vm, burner, power, _) = await ReadyToBurn(gate);
+        vm.PrepareBurn();
+        using var scan = gate.TryAcquire('K', "Verifica");
+
+        await vm.ConfirmBurnAsync();
+
+        vm.ErrorMessage.Should().Contain("Verifica");
+        burner.Writes.Should().BeEmpty();
+        power.DidNotReceive().Acquire();
+    }
+
+    [Fact]
+    public async Task EditingTheProject_DuringConfirmation_CancelsIt()
+    {
+        var (vm, _, _, _) = await ReadyToBurn();
+        vm.PrepareBurn();
+
+        vm.Tracks[0].Title = "Altro";
+
+        vm.IsConfirming.Should().BeFalse();
     }
 }
