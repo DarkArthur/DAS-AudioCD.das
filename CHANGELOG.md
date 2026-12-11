@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/DarkArthur/DAS-AudioCD.das/compare/v1.4.0...v1.5.0) (2026-12-11)
+
+
+### Features
+
+* **burn:** SAO write session with Test_Write (milestone B2) ([faf57d8](https://github.com/DarkArthur/DAS-AudioCD.das/commit/faf57d8ccb5ff3f7787ce1e52583bc5a56042dad))
+
 ## [1.4.0](https://github.com/DarkArthur/DAS-AudioCD.das/compare/v1.3.3...v1.4.0) (2026-12-11)
 
 
