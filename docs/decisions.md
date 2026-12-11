@@ -10,10 +10,10 @@ Per le decisioni `aperta`, opzione scelta, data e motivazione sono `—` fino al
 | D3 | Nome definitivo dell'applicativo | aperta | Primo rilascio (Req. 25.4) |
 | D4 | Masterizzazione integrata in v2 | risolta (a, 2026-12-11) | Nessuno. Requisiti v2 in `.kiro/specs/disccheck-burn/` (la v1 resta senza masterizzazione, Req. 25.5) |
 | D5 | Licenza degli asset di DAS_Design | risolta (b, 2026-11-27) | Nessuno. Titolare confermato: DarkArthur DAS (Req. 36.3, 36.4) |
-| D6 | Formato DDP 2.0 | aperta | Milestone B6 (v2 Req. 14) |
-| D7 | Implementazione del layer di scrittura | aperta | Milestone B2 (v2 Req. 6, 18.3) |
-| D8 | Metodo di scrittura del CD-Text | aperta | Milestone B5 (v2 Req. 8.4) |
-| D9 | Drive di riferimento per la masterizzazione | aperta | Milestone B2 (v2 Req. 19.2) |
+| D6 | Formato DDP 2.0 | risolta (a, 2026-12-11) | Nessuno (era bloccante per B6, v2 Req. 14) |
+| D7 | Implementazione del layer di scrittura | risolta (a, 2026-12-11) | Nessuno (era bloccante per B2, v2 Req. 6, 18.3) |
+| D8 | Metodo di scrittura del CD-Text | risolta (a, 2026-12-11) | Nessuno (era bloccante per B5, v2 Req. 8.4); da riaprire se B1 mostra che il Drive di riferimento non lo supporta |
+| D9 | Drive di riferimento per la masterizzazione | risolta (c, 2026-12-11) | Nessuno (era bloccante per B2, v2 Req. 19.2) |
 
 ## D1 - Decoder FLAC
 
@@ -77,10 +77,10 @@ Per le decisioni `aperta`, opzione scelta, data e motivazione sono `—` fino al
   - (a) Importazione ed esportazione di DDP_Image
   - (b) Solo esportazione
   - (c) Fuori scope della v2
-- **Stato**: aperta
-- **Opzione scelta**: —
-- **Data di risoluzione**: —
-- **Motivazione**: —
+- **Stato**: risolta
+- **Opzione scelta**: (a) Importazione ed esportazione di DDP_Image
+- **Data di risoluzione**: 2026-12-11
+- **Motivazione**: il DDP è il formato con cui gli studi di mastering consegnano il master e con cui le stamperie lo ricevono: importarlo permette di masterizzare un PMCD esattamente dal master approvato (PQ, ISRC, CD-Text inclusi), esportarlo permette di consegnare un master verificato senza passare da un CD-R.
 - **Note**: bloccante per la milestone B6. Prima di risolvere va verificato l'accesso alla specifica DDP 2.00 (pubblicata da DCA) e le condizioni d'uso.
 
 ## D7 - Implementazione del layer di scrittura
@@ -88,10 +88,10 @@ Per le decisioni `aperta`, opzione scelta, data e motivazione sono `—` fino al
 - **Opzioni** (v2 Req. 6, 18.3):
   - (a) Implementazione originale dallo standard MMC (T10 MMC-6)
   - (b) Porting parziale da cdrdao (GPL-2.0-or-later), con intestazioni e `docs/licenses-porting.md`
-- **Stato**: aperta
-- **Opzione scelta**: —
-- **Data di risoluzione**: —
-- **Motivazione**: —
+- **Stato**: risolta
+- **Opzione scelta**: (a) Implementazione originale dallo standard MMC (T10 MMC-6)
+- **Data di risoluzione**: 2026-12-11
+- **Motivazione**: il layer di scrittura segue le stesse regole della v1 (errori come valori, solo `IScsiTransport`, comandi tipizzati con fixture e test con Fake_Transport), che un porting da C++ renderebbe più difficili da rispettare. cdrdao resta il riferimento per il comportamento reale dei Drive (sequenza dei comandi, attese, eccezioni di firmware), consultato senza copiarne il codice.
 - **Note**: bloccante per la milestone B2. La licenza di cdrdao è compatibile con quella del progetto (GPL-2.0-or-later); in entrambi i casi tutto l'hardware passa da `IScsiTransport`.
 
 ## D8 - Metodo di scrittura del CD-Text
@@ -99,10 +99,10 @@ Per le decisioni `aperta`, opzione scelta, data e motivazione sono `—` fino al
 - **Opzioni** (v2 Req. 8.4):
   - (a) SAO con CD-Text passato al Drive per il lead-in (sottocanale R-W)
   - (b) Raw DAO-96 con sottocanali generati dall'host
-- **Stato**: aperta
-- **Opzione scelta**: —
-- **Data di risoluzione**: —
-- **Motivazione**: —
+- **Stato**: risolta
+- **Opzione scelta**: (a) SAO con CD-Text passato al Drive per il lead-in (sottocanale R-W)
+- **Data di risoluzione**: 2026-12-11
+- **Motivazione**: in SAO è il Drive a generare i sottocanali P e Q secondo lo standard a partire dal Cue_Sheet: è il metodo più affidabile e più supportato, e riduce il rischio di sottocanali errati generati dall'host. Il Raw DAO-96 resta l'alternativa solo se le Write_Capabilities del Drive di riferimento (lette in B1) non supportano il CD-Text in SAO; in quel caso la decisione va riaperta.
 - **Note**: bloccante per la milestone B5. La scelta dipende dal supporto effettivo dei Drive di riferimento (D9), da verificare con le Write_Capabilities in B1.
 
 ## D9 - Drive di riferimento per la masterizzazione
@@ -111,8 +111,8 @@ Per le decisioni `aperta`, opzione scelta, data e motivazione sono `—` fino al
   - (a) Lite-On iHAS124 tramite ICY BOX IB-525-U3
   - (b) Lite-On OEM DH16AFSH (fw DS2M) tramite ICY BOX IB-525-U3
   - (c) Entrambi
-- **Stato**: aperta
-- **Opzione scelta**: —
-- **Data di risoluzione**: —
-- **Motivazione**: —
+- **Stato**: risolta
+- **Opzione scelta**: (c) Entrambi, con ruoli distinti: Lite-On iHAS124 per la scrittura e la scansione C1/C2/CU (LiteOnScanner), Lite-On OEM DH16AFSH per la verifica bit-perfect incrociata
+- **Data di risoluzione**: 2026-12-11
+- **Motivazione**: la verifica su un Drive diverso da quello che ha scritto è la prassi più rigorosa (un Drive tende a leggere bene i propri dischi), e l'iHAS124 è l'unico dei due con misura di C1 e CU tramite comandi vendor. I test hardware di scrittura (B2-B5) usano l'iHAS124; quelli di verifica incrociata usano il DH16AFSH.
 - **Note**: bloccante per la milestone B2. Il DH16AFSH ha già richiesto un adattamento in lettura (fallback READ CD 0x12 → 0x14, v1.3.2); i bridge USB limitano ogni comando a 64 KiB (v2 Req. 6.2).

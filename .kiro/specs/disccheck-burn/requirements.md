@@ -1,6 +1,6 @@
 # Requirements Document
 
-> **Stato: bozza da approvare.** Design (`design.md`) e piano dei task (`tasks.md`) si scrivono dopo l'approvazione di questi requisiti.
+> **Stato: approvati il 2026-12-11.** Design in `design.md`, piano di implementazione in `tasks.md`. Decisioni D4, D6-D9 risolte (`docs/decisions.md`).
 
 ## Introduction
 Questa specifica descrive la **v2 di DiscCheck**: la masterizzazione professionale di CD audio da Sorgente digitale (FLAC/WAV 16 bit / 44,1 kHz, singoli file o CUE), integrata con le funzioni della v1 (verifica bit-perfect, scansione C1/C2/CU, archivio SQLite). La decisione D4 ("Masterizzazione integrata in v2") è risolta con "sì" (vedi `docs/decisions.md`).
@@ -16,7 +16,7 @@ Questa specifica descrive la **v2 di DiscCheck**: la masterizzazione professiona
 
 La specifica della v1 (`.kiro/specs/disccheck/requirements.md`) resta valida: i requisiti della v1 sono citati come "v1 Requirement N". La v1 non contiene funzioni di masterizzazione (v1 Requirement 24.1 e 25.5); la masterizzazione esce con la versione 2.0.0.
 
-Hardware di riferimento: decisione D9 (candidati: Lite-On iHAS124 e Lite-On OEM DH16AFSH, entrambi tramite bridge USB ICY BOX IB-525-U3).
+Hardware di riferimento (decisione D9): Lite-On iHAS124 per la scrittura e la scansione C1/C2/CU, Lite-On OEM DH16AFSH (fw DS2M) per la verifica bit-perfect incrociata, entrambi tramite bridge USB ICY BOX IB-525-U3.
 
 Restano fuori scope: scrittura di DVD e BD, CD dati e CD misti (Enhanced CD), conversione hi-res→16/44,1, masterizzazione su Linux/macOS, scrittura multisessione.
 
@@ -38,6 +38,8 @@ Restano fuori scope: scrittura di DVD e BD, CD dati e CD misti (Enhanced CD), co
 - **Burn_Pipeline**: pipeline producer/consumer che decodifica la Sorgente e alimenta il Drive durante la scrittura.
 - **DDP_Image**: immagine Disc Description Protocol 2.0 (file DDPID, DDPMS, PQDESCR, immagine audio, CD-Text opzionale, checksum MD5).
 - **PMCD**: Pre-Master CD, CD-R masterizzato destinato alla stampa.
+- **Disc_Image**: file temporaneo con il PCM dell'intero disco (dal pregap della traccia 1 alla fine dell'ultima traccia), Write_Offset già applicato, da cui il Burner legge durante la scrittura.
+- **Calibration_Signal**: segnale audio deterministico generato dal Core (rumore pseudocasuale a basso livello con seme fisso) usato per la calibrazione del Write_Offset.
 
 ## Requirements
 
@@ -125,7 +127,7 @@ Restano fuori scope: scrittura di DVD e BD, CD dati e CD misti (Enhanced CD), co
 1. THE Core SHALL costruire il Cue_Sheet dal Track_Layout: voce di lead-in, voci per ogni indice di ogni traccia (CTL/ADR, numero traccia, indice, forma dati audio, tempo assoluto MSF), voci MCN e ISRC, voce di lead-out (traccia 0xAA).
 2. THE Core SHALL codificare nei bit CTL di ogni traccia i flag di pre-enfasi e di copia consentita del Burn_Project.
 3. WHEN la scrittura inizia, THE Burner SHALL impostare con MODE SELECT pagina 0x05: tipo di scrittura SAO, tipo di blocco dati audio grezzo 2.352 byte, Test_Write secondo la scelta dell'utente, protezione dal buffer underrun attiva se supportata.
-4. THE Burner SHALL scrivere i dati dal primo LBA del Cue_Sheet (pregap della traccia 1, LBA -150 o inferiore con HTOA) fino all'ultimo settore della traccia finale, senza salti di LBA.
+4. THE Burner SHALL scrivere i dati dal primo LBA del Cue_Sheet (LBA -150, inizio del pregap della traccia 1, che con HTOA contiene audio e sposta l'indice 1 della traccia 1 oltre LBA 0) fino all'ultimo settore della traccia finale, senza salti di LBA.
 5. FOR ALL Track_Layout validi, la TOC prevista dal Cue_Sheet (numero tracce, LBA di inizio, lead-out) SHALL coincidere con la TOC calcolata dal Track_Layout (proprietà), e dopo una scrittura reale SHALL coincidere con la TOC letta dal Disco con READ TOC (test hardware).
 
 ### Requirement 8: CD_Text
@@ -148,12 +150,14 @@ Restano fuori scope: scrittura di DVD e BD, CD dati e CD misti (Enhanced CD), co
 
 1. WHEN l'utente avvia la masterizzazione, THE App SHALL mostrare un riepilogo (Drive, supporto e produttore, velocità, numero di tracce, durata, Test_Write sì/no) e chiedere conferma; nessun comando di scrittura SHALL essere inviato prima della conferma.
 2. WHILE un Burn_Job è in corso, THE Burner SHALL avere accesso esclusivo al Drive: cassetto bloccato (PREVENT ALLOW MEDIUM REMOVAL), nessun altro comando SCSI di DiscCheck sullo stesso Drive, sospensione e spegnimento dello schermo di Windows impediti.
-3. THE Burn_Pipeline SHALL decodificare la Sorgente su un thread separato e alimentare il Drive tramite un canale bounded, così che la lettura dei file non blocchi la scrittura.
+3. WHEN l'utente conferma il Burn_Job, THE Burner SHALL preparare prima di ogni comando di scrittura una Disc_Image (PCM dell'intero disco con Write_Offset applicato) su disco locale e verificare che il suo audio coincida con la Sorgente decodificata (SHA-256 per traccia); durante la scrittura THE Burn_Pipeline SHALL leggere la Disc_Image su un thread separato e alimentare il Drive tramite un canale bounded, senza decodificare la Sorgente.
 4. WHILE la scrittura è in corso, THE App SHALL mostrare almeno una volta al secondo: avanzamento in settori e percentuale, traccia corrente, velocità effettiva, riempimento del buffer del Drive (READ BUFFER CAPACITY).
 5. WHEN tutti i dati sono stati inviati, THE Burner SHALL inviare SYNCHRONIZE CACHE e attendere la chiusura della sessione con un timeout configurabile, predefinito 300 secondi.
 6. IF un comando di scrittura fallisce, THEN THE Burner SHALL interrompere il Burn_Job, registrare nel Log comando, LBA e Sense_Data, e mostrare un messaggio che indica che il supporto è da considerare inutilizzabile (CD-R) o da cancellare (CD-RW).
 7. WHEN l'utente annulla dopo l'inizio della scrittura reale, THE App SHALL avvisare che il supporto diventerà inutilizzabile e chiedere conferma prima di interrompere.
 8. WHERE il supporto è un CD-RW non vuoto, THE App SHALL proporre la cancellazione (BLANK rapida o completa) e chiedere conferma prima di eseguirla.
+9. IF il Drive risponde a un WRITE con NOT READY, LONG WRITE IN PROGRESS (Sense 02/04/08), THEN THE Burner SHALL ripetere lo stesso WRITE dopo un'attesa crescente (da 10 a 200 ms) fino a un massimo configurabile, predefinito 30 secondi complessivi, senza considerarlo un errore.
+10. IF la Disc_Image non coincide con la Sorgente decodificata o lo spazio libero non basta a contenerla, THEN THE App SHALL non avviare la scrittura e indicare la causa.
 
 ### Requirement 10: Test_Write
 
@@ -172,7 +176,7 @@ Restano fuori scope: scrittura di DVD e BD, CD dati e CD misti (Enhanced CD), co
 #### Acceptance Criteria
 
 1. THE Repository SHALL salvare il Write_Offset di ogni Drive in campioni in `drives.write_offset` (valori interi tra -5000 e +5000, nullo se non determinato).
-2. WHEN l'utente esegue la calibrazione, THE App SHALL masterizzare un Burn_Project di riferimento, verificarlo con il Verifier usando il Read_Offset noto del Drive di lettura (v1 Requirement 15) e calcolare il Write_Offset come Combined_Offset rilevato meno Read_Offset.
+2. WHEN l'utente esegue la calibrazione, THE App SHALL masterizzare un Burn_Project di riferimento costruito dal Calibration_Signal, verificarlo con il Verifier usando il Read_Offset noto del Drive di lettura (v1 Requirement 15) e calcolare il Write_Offset come Combined_Offset rilevato meno Read_Offset.
 3. IF il Read_Offset del Drive di lettura non è determinato, THEN THE App SHALL non avviare la calibrazione e indicare che serve prima il Read_Offset.
 4. WHEN il Write_Offset è noto, THE Core SHALL spostare i dati inviati al Drive di -Write_Offset campioni, completando con silenzio i bordi, così che il disco risulti allineato alla Sorgente con offset 0.
 5. FOR ALL Write_Offset in ±5000 campioni e flussi audio sintetici, scrittura simulata con offset seguita dalla compensazione SHALL restituire il flusso originale salvo i campioni di bordo esclusi (proprietà).
@@ -183,7 +187,7 @@ Restano fuori scope: scrittura di DVD e BD, CD dati e CD misti (Enhanced CD), co
 
 #### Acceptance Criteria
 
-1. WHEN un Burn_Job reale termina senza errori, THE App SHALL proporre (attive per impostazione predefinita) la verifica bit-perfect contro la Sorgente del Burn_Project (v1 Requirement 14) e la scansione di qualità (v1 Requirement 7 e 8), eseguite in sequenza sullo stesso Drive o su un Drive scelto dall'utente.
+1. WHEN un Burn_Job reale termina senza errori, THE App SHALL proporre (attive per impostazione predefinita) la verifica bit-perfect contro la Sorgente del Burn_Project (v1 Requirement 14) e la scansione di qualità (v1 Requirement 7 e 8), eseguite in sequenza; per la verifica THE App SHALL proporre per impostazione predefinita un Drive diverso da quello di scrittura, se collegato (decisione D9), e per la scansione il Drive con LiteOnScanner, se disponibile.
 2. THE Repository SHALL salvare ogni Burn_Job con: Burn_Project (hash), Drive, Media_ID e produttore, velocità di scrittura, Test_Write sì/no, inizio, fine, esito, errore (se presente), identificativi della verifica e della scansione successive.
 3. THE App SHALL mostrare per ogni Burn_Job un esito complessivo: "Pronto" solo se scrittura riuscita, verifica bit-perfect identica e Verdetto della scansione OK; "Da controllare" se il Verdetto è WARN; "Scartare" se la verifica non è identica o il Verdetto è KO.
 4. THE Storico (v1 Requirement 17) SHALL elencare i Burn_Job con filtro per Drive, produttore del supporto e velocità.
