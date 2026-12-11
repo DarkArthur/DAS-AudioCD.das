@@ -141,11 +141,12 @@ public class StandardC2ScannerTests
     }
 
     [Fact]
-    public async Task Scan_ReadCdError_StopsWithoutRetryAndKeepsPublishedSamples()
+    public async Task Scan_ReadCdError_StopsAfterThe0x14AttemptAndKeepsPublishedSamples()
     {
-        // Blocks of 26: the first three (78 sectors) publish sample 0; the fourth read (LBA 78) fails.
+        // Blocks of 26: the first three (78 sectors) publish sample 0; the fourth read (LBA 78) fails with 0x12 and with 0x14.
         var t = new FakeScsiTransport();
         for (int i = 0; i < 3; i++) t.Then(FakeScsiTransport.Response.Good(Block(26, 2646, s => s == 0 ? 1 : 0)));
+        t.Then(FakeScsiTransport.Response.Check(0x03, 0x11, 0x05));
         t.Then(FakeScsiTransport.Response.Check(0x03, 0x11, 0x05));
 
         var (samples, error) = await Collect(new StandardC2Scanner(FactoryOf(t)), Options(300));
@@ -157,9 +158,28 @@ public class StandardC2ScannerTests
         failure.Ascq.Should().Be(0x05);
         failure.Message.Should().Contain("78");
 
-        t.Calls.Should().HaveCount(4, "a failed READ CD is not retried");
+        t.Calls.Select(c => c.Cdb[9]).Should().Equal([0x12, 0x12, 0x12, 0x12, 0x14],
+            "a failed 0x12 read is tried once with 0x14, then the scan stops");
         samples.Should().ContainSingle().Which.Should().Match<ScanSample>(s => s.Lba == 0 && s.C2 == 3);
         t.Disposed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Scan_Refused0x12AtLba0_FallsBackTo0x14ForTheWholeScan()
+    {
+        // DH16AFSH fw DS2M: 0x12 from LBA 0 -> MEDIUM ERROR 11/05, 0x14 accepted. 75 sectors = 26 + 26 + 23.
+        const int size14 = 2648;
+        var t = new FakeScsiTransport()
+            .Then(FakeScsiTransport.Response.Check(0x03, 0x11, 0x05))
+            .Then(FakeScsiTransport.Response.Good(Block(26, size14, s => s == 0 ? 2 : 0, c2Offset: 2)))
+            .Then(FakeScsiTransport.Response.Good(Block(26, size14, _ => 0, c2Offset: 2)))
+            .Then(FakeScsiTransport.Response.Good(Block(23, size14, s => s == 22 ? 1 : 0, c2Offset: 2)));
+
+        var (samples, error) = await Collect(new StandardC2Scanner(FactoryOf(t)), Options(75));
+
+        error.Should().BeNull();
+        t.Calls.Select(c => c.Cdb[9]).Should().Equal([0x12, 0x14, 0x14, 0x14]);
+        samples.Should().ContainSingle().Which.C2.Should().Be(3);
     }
 
     [Fact]

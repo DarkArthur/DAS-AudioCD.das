@@ -50,6 +50,11 @@ public sealed class VerifierTests : IDisposable
         public Dictionary<int, int> C2Reads { get; } = new();
 
         public HashSet<int> FailingLbas { get; } = [];
+
+        /// <summary>LBAs where a READ CD with flags 0x12 is refused (MEDIUM ERROR) while 0x14 works, like the DH16AFSH at LBA 0.</summary>
+        public HashSet<int> Refuse0x12Lbas { get; } = [];
+
+        public List<byte> FlagsSeen { get; } = [];
         public Action<int>? OnRead { get; set; }
         public int ReadCount(int lba) => _reads.GetValueOrDefault(lba);
 
@@ -60,8 +65,14 @@ public sealed class VerifierTests : IDisposable
 
             int lba = BinaryPrimitives.ReadInt32BigEndian(cdb.Slice(2, 4));
             int count = (cdb[6] << 16) | (cdb[7] << 8) | cdb[8];
-            bool withC2 = (cdb[9] & MmcCommands.ReadCdC2Pointers) != 0;
-            int stride = withC2 ? Stride : 2352;
+            byte flags = cdb[9];
+            bool withC2 = flags != MmcCommands.ReadCdUserData;
+            int stride = MmcCommands.ReadCdSectorSize(flags, 0);
+            int c2Start = flags == C2ReadCd.FlagsC2WithBlockError ? 2352 + 2 : 2352;
+            FlagsSeen.Add(flags);
+
+            if (flags == C2ReadCd.FlagsC2Only && Refuse0x12Lbas.Contains(lba))
+                return new ScsiResult(ScsiResult.StatusCheckCondition, new SenseData(0x03, 0x11, 0x05), 0, null);
 
             _reads[lba] = _reads.GetValueOrDefault(lba) + 1;
             OnRead?.Invoke(lba);
@@ -78,7 +89,8 @@ public sealed class VerifierTests : IDisposable
 
             if (withC2 && C2Reads.TryGetValue(lba, out int left) && left > 0)
             {
-                data[2352] = 0x01;
+                data[c2Start] = 0x01;
+                if (c2Start != 2352) data[2352] = 0xFF; // block error byte: never counted as C2
                 if (left != int.MaxValue) C2Reads[lba] = left - 1;
             }
 
@@ -277,7 +289,7 @@ public sealed class VerifierTests : IDisposable
         report.IsDiscIdentical.Should().BeFalse();
         report.Message.Should().Contain("traccia 2").And.Contain($"LBA {Track1Sectors}");
         report.Tracks.Should().ContainSingle().Which.TrackNo.Should().Be(1);
-        transport.ReadCount(Track1Sectors).Should().Be(1, "a failed READ CD is not retried");
+        transport.ReadCount(Track1Sectors).Should().Be(2, "a failed 0x12 READ CD is tried once with 0x14, never retried as such");
     }
 
     [Fact]
@@ -389,6 +401,36 @@ public sealed class VerifierTests : IDisposable
         var act = () => extractor.ExtractTrack(4, 5, 30, new ExtractOptions(true, 2, null, 40), null, CancellationToken.None);
 
         act.Should().Throw<ReadCdException>().Where(e => e.TrackNo == 4 && e.Lba == 5);
+    }
+
+    [Fact]
+    public void ExtractTrack_Refused0x12_FallsBackTo0x14AndKeepsIt()
+    {
+        var disc = SyntheticPcm(80, 3);
+        var transport = new SyntheticDiscTransport(disc);
+        transport.Refuse0x12Lbas.Add(0);
+        var extractor = new AudioExtractor(transport, Serilog.Core.Logger.None);
+
+        var track = extractor.ExtractTrack(1, 0, 60, new ExtractOptions(true, 2, null, 80), null, CancellationToken.None);
+
+        track.Pcm.Should().Equal(disc[..(60 * Frames * 2)]);
+        track.UnreliableLbas.Should().BeEmpty();
+        transport.FlagsSeen.Should().Equal(0x12, 0x14, 0x14, 0x14);
+    }
+
+    [Fact]
+    public void ExtractTrack_After0x14Fallback_CountsC2InTheNewLayout()
+    {
+        var disc = SyntheticPcm(80, 3);
+        var transport = new SyntheticDiscTransport(disc);
+        transport.Refuse0x12Lbas.Add(0);
+        transport.C2Reads[26] = int.MaxValue;
+        var extractor = new AudioExtractor(transport, Serilog.Core.Logger.None);
+
+        var track = extractor.ExtractTrack(1, 0, 52, new ExtractOptions(true, 1, null, 80), null, CancellationToken.None);
+
+        track.UnreliableLbas.Should().Equal(26);
+        track.Pcm.Should().Equal(disc[..(52 * Frames * 2)]);
     }
 
     // ---------- SourceReader ----------
