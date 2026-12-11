@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.3](https://github.com/DarkArthur/DAS-AudioCD.das/compare/v1.3.2...v1.3.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* **core:** run scanner probes on a dedicated thread so a busy thread pool cannot time them out ([6ffee2d](https://github.com/DarkArthur/DAS-AudioCD.das/commit/6ffee2dcc8d8dae42de335bd92e23c35e8212f06))
+
 ## [1.3.2](https://github.com/DarkArthur/DAS-AudioCD.das/compare/v1.3.1...v1.3.2) (2026-12-11)
 
 
