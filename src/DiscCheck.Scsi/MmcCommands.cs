@@ -88,6 +88,9 @@ public static class MmcCommands
     /// READ CD (0xBE) of <paramref name="count"/> CD-DA sectors (expected sector type 0x04 in CDB byte 1).
     /// <paramref name="flags"/> is CDB byte 9 (e.g. <see cref="ReadCdUserData"/> | <see cref="ReadCdC2Pointers"/>).
     /// Returns exactly count x bytes-per-sector bytes; fewer bytes transferred is a <see cref="MmcError.ParseError"/>.
+    /// When the transfer exceeds <see cref="IScsiTransport.MaxTransferBytes"/> (e.g. 26 sectors with C2 = 68.796 bytes
+    /// behind a 64 KiB USB bridge) the read is split into consecutive READ CD commands and the data is joined; the first
+    /// failing command ends the read with its error.
     /// </summary>
     public static MmcResult<byte[]> ReadCd(IScsiTransport transport, uint lba, int count, byte flags, byte subChannel = 0, TimeSpan? timeout = null)
     {
@@ -98,6 +101,24 @@ public static class MmcCommands
         long total = (long)perSector * count;
         if (total > int.MaxValue) throw new ArgumentOutOfRangeException(nameof(count), count, "Transfer too large.");
 
+        int maxSectors = Math.Max(1, transport.MaxTransferBytes / Math.Max(1, perSector));
+        if (count <= maxSectors)
+            return ReadCdOnce(transport, lba, count, flags, subChannel, timeout, (int)total);
+
+        var all = new byte[total];
+        for (int done = 0; done < count; done += maxSectors)
+        {
+            int n = Math.Min(maxSectors, count - done);
+            var part = ReadCdOnce(transport, lba + (uint)done, n, flags, subChannel, timeout, perSector * n);
+            if (!part.IsSuccess) return part;
+            Buffer.BlockCopy(part.Value, 0, all, done * perSector, n * perSector);
+        }
+        return MmcResult<byte[]>.Ok(all);
+    }
+
+    private static MmcResult<byte[]> ReadCdOnce(IScsiTransport transport, uint lba, int count, byte flags, byte subChannel,
+                                                TimeSpan? timeout, int total)
+    {
         var cdb = new byte[12];
         cdb[0] = 0xBE;
         cdb[1] = 0x04;
@@ -112,7 +133,7 @@ public static class MmcCommands
         cdb[10] = subChannel;
 
         var buf = new byte[total];
-        int expected = (int)total;
+        int expected = total;
         return Run("READ CD", transport, cdb, buf, DataDirection.In, timeout, d =>
             d.Length < expected
                 ? MmcResult<byte[]>.Fail(new MmcError.ParseError("READ CD", expected, d.Length))
