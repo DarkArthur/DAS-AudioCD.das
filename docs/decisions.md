@@ -104,6 +104,7 @@ Per le decisioni `aperta`, opzione scelta, data e motivazione sono `—` fino al
 - **Data di risoluzione**: 2026-12-11
 - **Motivazione**: in SAO è il Drive a generare i sottocanali P e Q secondo lo standard a partire dal Cue_Sheet: è il metodo più affidabile e più supportato, e riduce il rischio di sottocanali errati generati dall'host. Il Raw DAO-96 resta l'alternativa solo se le Write_Capabilities del Drive di riferimento (lette in B1) non supportano il CD-Text in SAO; in quel caso la decisione va riaperta.
 - **Note**: bloccante per la milestone B5. La scelta dipende dal supporto effettivo dei Drive di riferimento (D9), da verificare con le Write_Capabilities in B1.
+- **Verifica B1 (2026-12-11)**: il DH16AFSH (fw DS2M) dichiara SAO con sottocanale R-W (feature 0x002E, byte 4 = 0x7F), quindi l'opzione (a) è confermata almeno su quel Drive. Manca la verifica sull'iHAS124 (`docs/risks.md`, R4).
 
 ## D9 - Drive di riferimento per la masterizzazione
 

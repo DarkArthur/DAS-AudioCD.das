@@ -20,6 +20,7 @@ Regole trasversali:
     - _Requirements: 3.1, 3.3, 6.1, 6.3_
   - [ ] 1.3 Catturare le fixture reali da iHAS124 e DH16AFSH (test hardware diagnostico, come `ReadCdProbeHardwareTests`) e registrare in `docs/risks.md` le capacità SAO, Test_Write, BUF e CD-Text di entrambi
     - Se nessuno dei due supporta il CD-Text in SAO, riaprire D8 prima di B5
+    - DH16AFSH catturato il 2026-12-11: SAO, Test_Write, BUF e CD-Text supportati (D8 confermata); manca l'iHAS124
     - _Requirements: 3.1, 17.3, 18.2_
   - [x] 1.4 `WriteCapabilitiesProbe` in Burn e relativi test con Fake_Transport
     - _Requirements: 3.1-3.5_
