@@ -46,3 +46,14 @@ Il SEEK e il SET CD SPEED non trasferiscono dati e non hanno fixture.
 | `dh16afsh-read-atip.bin` | `43 … 04` | 28 |
 | `dh16afsh-read-buffer-capacity.bin` | `5C` | 12 |
 | `dh16afsh-read-disc-information.bin` | `51` | 34 |
+
+Seconda cattura dello stesso giorno con un **CD-R vuoto** (`dh16afsh-blank-*.bin`). ATIP e READ BUFFER CAPACITY sono identici alla prima cattura e non sono duplicati.
+
+| File | Comando | Dimensione |
+|------|---------|-----------:|
+| `dh16afsh-blank-get-configuration-002e.bin` | `46 02 00 2E` | 16 |
+| `dh16afsh-blank-get-configuration-all.bin` | `46 00 00 00` | 352 |
+| `dh16afsh-blank-mode-sense-05.bin` | `5A 08 05` | 60 |
+| `dh16afsh-blank-mode-sense-2a.bin` | `5A 08 2A` (512) | 80 |
+| `dh16afsh-blank-read-disc-information.bin` | `51` | 34 |
+| `dh16afsh-blank-read-track-information.bin` | `52 01 … FF` | 36 |
