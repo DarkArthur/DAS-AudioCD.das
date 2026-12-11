@@ -39,4 +39,10 @@ public readonly record struct ScsiResult(
 public interface IScsiTransport : IDisposable
 {
     ScsiResult Execute(ReadOnlySpan<byte> cdb, Span<byte> data, DataDirection direction, TimeSpan timeout);
+
+    /// <summary>
+    /// Largest data phase, in bytes, the adapter accepts in a single command. A larger request is refused by the OS
+    /// (Win32 error 87) before reaching the drive: USB bridges typically allow 64 KiB. Default: no limit.
+    /// </summary>
+    int MaxTransferBytes => int.MaxValue;
 }

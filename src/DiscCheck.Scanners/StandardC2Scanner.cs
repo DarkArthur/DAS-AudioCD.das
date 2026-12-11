@@ -9,14 +9,16 @@ namespace DiscCheck.Scanners;
 /// <summary>
 /// Universal scanner: reads the disc sequentially with READ CD (CD-DA, user data + C2 pointers) and counts
 /// the C2 bits. C1 is not measured (null) and CU is 0 (Requirements 7.1-7.8, 7.10).
+/// With the default flags 0x12 a read refused by the drive is retried with 0x14 (<see cref="C2ReadCd"/>), which is then
+/// kept for the rest of the scan.
 /// </summary>
 public sealed class StandardC2Scanner : IQualityScanner
 {
     /// <summary>READ CD flags (CDB byte 9): user data + 294 C2 pointer bytes (2646 B/sector).</summary>
-    public const byte FlagsC2Only = MmcCommands.ReadCdUserData | MmcCommands.ReadCdC2Pointers;
+    public const byte FlagsC2Only = C2ReadCd.FlagsC2Only;
 
     /// <summary>READ CD flags (CDB byte 9): user data + 296 bytes with block error byte (2648 B/sector).</summary>
-    public const byte FlagsC2WithBlockError = MmcCommands.ReadCdUserData | MmcCommands.ReadCdC2AndBlockError;
+    public const byte FlagsC2WithBlockError = C2ReadCd.FlagsC2WithBlockError;
 
     public const int DefaultBlockSectors = 26;
 
@@ -73,7 +75,11 @@ public sealed class StandardC2Scanner : IQualityScanner
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         int leadOut = options.Toc.LeadOutLba;
-        int sectorSize = MmcCommands.ReadCdSectorSize(_flags, 0);
+        var c2Read = _flags == FlagsC2Only
+            ? new C2ReadCd((at, error) => _log.Warning(
+                "StandardC2Scanner: READ CD 0x12 refused at LBA {Lba} ({Reason}); 0x14 accepted, used for the rest of the scan",
+                at, ScsiErrorMessages.Describe(error)))
+            : null;
         var aggregator = new SampleAggregator();
         var clock = new Stopwatch();
 
@@ -85,11 +91,12 @@ public sealed class StandardC2Scanner : IQualityScanner
 
             int count = Math.Min(_blockSectors, leadOut - lba);
             clock.Restart();
-            var read = MmcCommands.ReadCd(transport, (uint)lba, count, _flags);
+            var read = c2Read?.Read(transport, (uint)lba, count) ?? MmcCommands.ReadCd(transport, (uint)lba, count, _flags);
             double elapsed = clock.Elapsed.TotalSeconds;
 
             if (!read.TryGetValue(out var data))
                 throw Failure(lba, read.Error!);
+            int sectorSize = c2Read?.SectorSize ?? MmcCommands.ReadCdSectorSize(_flags, 0);
 
             var c2 = new int[count];
             for (int i = 0; i < count; i++)

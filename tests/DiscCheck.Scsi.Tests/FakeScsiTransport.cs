@@ -27,6 +27,9 @@ public sealed class FakeScsiTransport : IScsiTransport
 
     public bool Disposed { get; private set; }
 
+    /// <summary>Simulated adapter limit (<see cref="IScsiTransport.MaxTransferBytes"/>). Default: no limit.</summary>
+    public int MaxTransferBytes { get; set; } = int.MaxValue;
+
     /// <summary>Directory containing fixtures; defaults to the copied <c>Fixtures</c> output folder.</summary>
     public static string FixturesDirectory { get; set; } = Path.Combine(AppContext.BaseDirectory, "Fixtures");
 

@@ -28,7 +28,8 @@ public sealed record ExtractedTrack(short[] Pcm, IReadOnlyList<int> UnreliableLb
 
 /// <summary>
 /// READ CD extraction of one track with C2 pointers and re-reads with Cache_Defeat up to N times
-/// (Requirements 14.5, 14.6, 14.17, 14.18).
+/// (Requirements 14.5, 14.6, 14.17, 14.18). C2 reads start with flags 0x12 and fall back to 0x14 for the rest of the
+/// track when the drive refuses a 0x12 read (<see cref="C2ReadCd"/>).
 /// </summary>
 public sealed class AudioExtractor
 {
@@ -37,8 +38,6 @@ public sealed class AudioExtractor
 
     public const int FramesPerSector = 588;
 
-    private const byte FlagsWithC2 = MmcCommands.ReadCdUserData | MmcCommands.ReadCdC2Pointers; // 0x12
-    private const int C2Bytes = C2BitCounter.PointerBytes;
 
     private readonly IScsiTransport _transport;
     private readonly ILogger _log;
@@ -62,8 +61,11 @@ public sealed class AudioExtractor
         var unreliable = new List<int>();
         bool limited = false;
 
-        byte flags = options.UseC2 ? FlagsWithC2 : MmcCommands.ReadCdUserData;
-        int stride = MmcCommands.ReadCdSectorSize(flags, 0);
+        var c2Read = options.UseC2
+            ? new C2ReadCd((at, error) => _log.Warning(
+                "Traccia {Track}: READ CD 0x12 rifiutato a LBA {Lba} ({Reason}); 0x14 accettato, usato per il resto della traccia",
+                trackNo, at, ScsiErrorMessages.Describe(error)))
+            : null;
 
         for (int done = 0; done < sectorCount; done += BlockSectors)
         {
@@ -71,14 +73,16 @@ public sealed class AudioExtractor
             int count = Math.Min(BlockSectors, sectorCount - done);
             int lba = startLba + done;
 
-            var data = ReadBlock(trackNo, lba, count, flags);
-            int c2 = options.UseC2 ? CountC2(data, count, stride) : 0;
+            var data = ReadBlock(trackNo, lba, count, c2Read);
+            int stride = c2Read?.SectorSize ?? MmcCommands.CdDaSectorSize;
+            int c2 = c2Read is not null ? CountC2(data, count, stride) : 0;
 
             for (int attempt = 0; options.UseC2 && c2 > 0 && attempt < options.MaxRereads; attempt++)
             {
                 ct.ThrowIfCancellationRequested();
                 limited |= !DefeatCache(trackNo, lba, options, ct);
-                data = ReadBlock(trackNo, lba, count, flags);
+                data = ReadBlock(trackNo, lba, count, c2Read);
+                stride = c2Read!.SectorSize;
                 c2 = CountC2(data, count, stride);
             }
 
@@ -101,13 +105,15 @@ public sealed class AudioExtractor
     {
         int total = 0;
         for (int s = 0; s < sectors; s++)
-            total += C2BitCounter.CountC2(data.AsSpan(s * stride + MmcCommands.CdDaSectorSize, C2Bytes));
+            total += C2BitCounter.CountC2FromC2Area(data.AsSpan(s * stride + MmcCommands.CdDaSectorSize,
+                                                                stride - MmcCommands.CdDaSectorSize));
         return total;
     }
 
-    private byte[] ReadBlock(int trackNo, int lba, int count, byte flags)
+    private byte[] ReadBlock(int trackNo, int lba, int count, C2ReadCd? c2Read)
     {
-        var r = MmcCommands.ReadCd(_transport, (uint)lba, count, flags);
+        var r = c2Read?.Read(_transport, (uint)lba, count)
+                ?? MmcCommands.ReadCd(_transport, (uint)lba, count, MmcCommands.ReadCdUserData);
         if (r.IsSuccess) return r.Value;
 
         string detail = ScsiErrorMessages.Describe(r.Error!);

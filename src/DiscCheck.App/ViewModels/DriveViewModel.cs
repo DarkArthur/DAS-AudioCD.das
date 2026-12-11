@@ -92,19 +92,25 @@ public sealed partial class DriveViewModel : ObservableObject
     partial void OnEmptyMessageChanged(string? value) => OnPropertyChanged(nameof(HasEmptyMessage));
     partial void OnResetMessageChanged(string? value) => OnPropertyChanged(nameof(HasResetMessage));
 
+    /// <summary>
+    /// Re-enumerates the drives. The previously selected drive stays selected if it is still listed; otherwise the first
+    /// identified drive is selected, so the Disco, Scansione and Verifica commands are usable without an extra click.
+    /// </summary>
     [RelayCommand(CanExecute = nameof(CanRefresh))]
     public async Task RefreshAsync()
     {
         IsBusy = true;
         try
         {
+            char? previous = SelectedDrive?.DriveLetter;
             var result = await Task.Run(_enumerator.Enumerate);
             Drives.Clear();
             foreach (var item in result.Items)
                 Drives.Add(new DriveItemViewModel(item));
             EmptyMessage = result.Message;
             ResetMessage = null;
-            SelectedDrive = null;
+            SelectedDrive = Drives.FirstOrDefault(d => d.IsIdentified && d.DriveLetter == previous)
+                            ?? Drives.FirstOrDefault(d => d.IsIdentified);
         }
         finally
         {

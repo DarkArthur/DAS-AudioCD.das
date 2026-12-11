@@ -47,6 +47,7 @@ public sealed unsafe partial class WinScsiPassThrough : IScsiTransport
     private readonly SafeFileHandle? _handle;
     private readonly TransportError? _openError;
     private readonly nuint _alignment;
+    private readonly int _maxTransferBytes = int.MaxValue;
     private readonly Lock _gate = new();
 
     private SptdWithBuffers* _block;
@@ -89,9 +90,13 @@ public sealed unsafe partial class WinScsiPassThrough : IScsiTransport
         }
 
         _handle = handle;
-        _alignment = QueryAlignment(handle);
+        (_alignment, _maxTransferBytes) = QueryCapabilities(handle);
         _block = (SptdWithBuffers*)NativeMemory.AlignedAlloc((nuint)sizeof(SptdWithBuffers), 16);
     }
+
+    /// <inheritdoc />
+    /// <remarks>From <c>IOCTL_SCSI_GET_CAPABILITIES</c>: no limit when the query fails or reports none.</remarks>
+    public int MaxTransferBytes => _maxTransferBytes;
 
     /// <summary>Error from opening the drive, or null if the drive was opened.</summary>
     public TransportError? OpenError => _openError;
@@ -235,21 +240,36 @@ public sealed unsafe partial class WinScsiPassThrough : IScsiTransport
         _dataCapacity = length;
     }
 
-    private nuint QueryAlignment(SafeFileHandle handle)
+    private (nuint Alignment, int MaxTransferBytes) QueryCapabilities(SafeFileHandle handle)
     {
         IoScsiCapabilities caps = default;
         var ok = DeviceIoControl(handle, IoctlScsiGetCapabilities, null, 0, &caps,
             (uint)sizeof(IoScsiCapabilities), out _, 0);
         if (!ok)
         {
-            _log.Warning("SCSI: IOCTL_SCSI_GET_CAPABILITIES failed on {Drive} (Win32 {Code}); using 16-byte alignment",
+            _log.Warning("SCSI: IOCTL_SCSI_GET_CAPABILITIES failed on {Drive} (Win32 {Code}); using 16-byte alignment, no transfer limit",
                 _driveLetter, Marshal.GetLastPInvokeError());
-            return 16;
+            return (16, int.MaxValue);
         }
 
         // AlignmentMask is (alignment - 1); round up to a power of two as required by AlignedAlloc.
         var alignment = (nuint)caps.AlignmentMask + 1;
-        return nuint.Max(16, (nuint)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)alignment));
+        alignment = nuint.Max(16, (nuint)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)alignment));
+        int maxTransfer = MaxTransferFrom(caps.MaximumTransferLength, caps.MaximumPhysicalPages, Environment.SystemPageSize);
+        _log.Debug("SCSI: {Drive} alignment {Alignment} B, max transfer {Max} B", _driveLetter, alignment, maxTransfer);
+        return (alignment, maxTransfer);
+    }
+
+    /// <summary>
+    /// Usable transfer size: MaximumTransferLength, further limited by MaximumPhysicalPages (an unaligned buffer can span
+    /// one page more than its length, hence pages - 1). Zero values mean "not reported" and impose no limit.
+    /// </summary>
+    internal static int MaxTransferFrom(uint maximumTransferLength, uint maximumPhysicalPages, int pageSize)
+    {
+        long max = maximumTransferLength == 0 ? int.MaxValue : maximumTransferLength;
+        if (maximumPhysicalPages > 1)
+            max = Math.Min(max, (long)(maximumPhysicalPages - 1) * pageSize);
+        return (int)Math.Clamp(max, 1, int.MaxValue);
     }
 
     public void Dispose()
