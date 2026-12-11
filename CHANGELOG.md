@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.3.2](https://github.com/DarkArthur/DAS-AudioCD.das/compare/v1.3.1...v1.3.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **app:** keep the selected drive after refresh, or select the first identified one ([7f530aa](https://github.com/DarkArthur/DAS-AudioCD.das/commit/7f530aae96641b99dc680bd16cb4156cc2191db2))
+* CD scan and verification through USB bridges and OEM Lite-On DH16AFSH ([ea87688](https://github.com/DarkArthur/DAS-AudioCD.das/commit/ea87688dec596139380ca4e8008bae13822896d3))
+* **scsi:** fall back from READ CD flags 0x12 to 0x14 when the drive refuses C2 pointers ([618448d](https://github.com/DarkArthur/DAS-AudioCD.das/commit/618448d8fe2da00d6a2a4844bfc7dceed2414bb7))
+* **scsi:** split READ CD that exceeds the adapter's maximum transfer length ([57b3451](https://github.com/DarkArthur/DAS-AudioCD.das/commit/57b34516ae8b110e4fd041bd350ae4fdf4211bda))
+
 ## [1.3.1](https://github.com/DarkArthur/DAS-AudioCD.das/compare/v1.3.0...v1.3.1) (2026-11-27)
 
 
