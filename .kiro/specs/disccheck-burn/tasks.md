@@ -18,9 +18,9 @@ Regole trasversali:
     - _Requirements: 2.1, 2.2, 2.5_
   - [x] 1.2 Comandi di sola lettura per la scrittura in `MmcCommands`: parser della feature 0x002E su `GetConfiguration`, `ReadDiscInformation`, `ReadTrackInformation`, `ReadBufferCapacity`, parser della pagina 0x05 su `ModeSense10Raw`, con fixture e test di risposta troncata
     - _Requirements: 3.1, 3.3, 6.1, 6.3_
-  - [ ] 1.3 Catturare le fixture reali da iHAS124 e DH16AFSH (test hardware diagnostico, come `ReadCdProbeHardwareTests`) e registrare in `docs/risks.md` le capacità SAO, Test_Write, BUF e CD-Text di entrambi
+  - [x] 1.3 Catturare le fixture reali da iHAS124 e DH16AFSH (test hardware diagnostico, come `ReadCdProbeHardwareTests`) e registrare in `docs/risks.md` le capacità SAO, Test_Write, BUF e CD-Text di entrambi
     - Se nessuno dei due supporta il CD-Text in SAO, riaprire D8 prima di B5
-    - DH16AFSH catturato il 2026-12-11: SAO, Test_Write, BUF e CD-Text supportati (D8 confermata); manca l'iHAS124
+    - DH16AFSH catturato il 2026-12-11, con disco finalizzato e con CD-R vuoto: SAO, Test_Write, BUF e CD-Text supportati (D8 confermata). D9 rivista: il DH16AFSH è l'unico Drive di riferimento, l'iHAS124 non è disponibile
     - _Requirements: 3.1, 17.3, 18.2_
   - [x] 1.4 `WriteCapabilitiesProbe` in Burn e relativi test con Fake_Transport
     - _Requirements: 3.1-3.5_
@@ -57,7 +57,7 @@ Regole trasversali:
     - _Requirements: 7.3, 9.1, 9.4-9.9, 10, 13.3, 17.2_
   - [ ] 2.7 Vista Masterizza: riepilogo e conferma, Test_Write (predefinito al primo Burn_Job per coppia Drive/produttore), avanzamento e buffer con `DasChartView`, chiusura della finestra bloccata durante il lavoro
     - _Requirements: 9.1, 9.4, 10.1, 10.2, 15.3_
-  - [ ] 2.8 Test hardware: Test_Write completo sull'iHAS124 con supporto vuoto prima e dopo
+  - [ ] 2.8 Test hardware: Test_Write completo sul DH16AFSH con supporto vuoto prima e dopo
     - _Requirements: 10.2, 10.3, 17.3_
   - [ ] 2.9 Checkpoint B2: condizioni del Requirement 19.2
 
@@ -70,7 +70,7 @@ Regole trasversali:
     - _Requirements: 12.3_
   - [ ] 3.4 Orchestrazione nell'App: verifica bit-perfect sul secondo Drive (predefinito) e scansione con LiteOnScanner se disponibile, salvataggio del Burn_Job, esito; Storico con i Burn_Job e filtri
     - _Requirements: 12.1, 12.2, 12.4_
-  - [ ] 3.5 Test hardware con `DISCCHECK_HW_BURN=1`: scrittura reale sull'iHAS124 di un progetto senza ISRC/MCN/CD-Text, TOC letta uguale alla prevista, verifica identica sul DH16AFSH
+  - [ ] 3.5 Test hardware con `DISCCHECK_HW_BURN=1`: scrittura reale sul DH16AFSH di un progetto senza ISRC/MCN/CD-Text, TOC letta uguale alla prevista, verifica identica sullo stesso Drive (o su un secondo Drive, se disponibile)
     - _Requirements: 7.5, 17.4, 19.3_
   - [ ] 3.6 Rendere visibile la vista Masterizza nelle release (rimuovere il vincolo `burnPreview`) e chiudere B3 con un commit che porta `Release-As: 2.0.0`
     - _Requirements: 1.5, 19.8_

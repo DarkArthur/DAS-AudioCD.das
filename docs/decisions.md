@@ -113,7 +113,8 @@ Per le decisioni `aperta`, opzione scelta, data e motivazione sono `—` fino al
   - (b) Lite-On OEM DH16AFSH (fw DS2M) tramite ICY BOX IB-525-U3
   - (c) Entrambi
 - **Stato**: risolta
-- **Opzione scelta**: (c) Entrambi, con ruoli distinti: Lite-On iHAS124 per la scrittura e la scansione C1/C2/CU (LiteOnScanner), Lite-On OEM DH16AFSH per la verifica bit-perfect incrociata
-- **Data di risoluzione**: 2026-12-11
-- **Motivazione**: la verifica su un Drive diverso da quello che ha scritto è la prassi più rigorosa (un Drive tende a leggere bene i propri dischi), e l'iHAS124 è l'unico dei due con misura di C1 e CU tramite comandi vendor. I test hardware di scrittura (B2-B5) usano l'iHAS124; quelli di verifica incrociata usano il DH16AFSH.
+- **Opzione scelta**: (b) Lite-On OEM DH16AFSH (fw DS2M) per la scrittura e per la verifica bit-perfect dopo la scrittura. Rivista il 2026-12-11: la scelta iniziale era (c), con l'iHAS124 in scrittura e il DH16AFSH in verifica.
+- **Data di risoluzione**: 2026-12-11 (revisione dello stesso giorno)
+- **Motivo della revisione**: il masterizzatore in uso è il DH16AFSH su K:, mentre l'iHAS124 non è disponibile. Le capacità lette in B1 (`docs/risks.md`, R4) coprono tutto ciò che serve: SAO con R-W, Test_Write, BUF, scrittura a 32x/24x/16x. La verifica avviene sullo stesso Drive che ha scritto ed è meno rigorosa di una verifica incrociata (un Drive tende a leggere bene i propri dischi). Se un secondo Drive diventa disponibile, la verifica incrociata resta un'opzione. La scansione di qualità usa lo scanner disponibile sul DH16AFSH: oggi StandardC2Scanner, cioè solo C2. C1 e CU richiedono i comandi vendor Lite-On (R1).
+- **Motivazione originale (c)**: la verifica su un Drive diverso da quello che ha scritto è la prassi più rigorosa (un Drive tende a leggere bene i propri dischi), e l'iHAS124 è l'unico dei due con misura di C1 e CU tramite comandi vendor. I test hardware di scrittura (B2-B5) usano l'iHAS124; quelli di verifica incrociata usano il DH16AFSH.
 - **Note**: bloccante per la milestone B2. Il DH16AFSH ha già richiesto un adattamento in lettura (fallback READ CD 0x12 → 0x14, v1.3.2); i bridge USB limitano ogni comando a 64 KiB (v2 Req. 6.2).

@@ -16,7 +16,7 @@ Questa specifica descrive la **v2 di DiscCheck**: la masterizzazione professiona
 
 La specifica della v1 (`.kiro/specs/disccheck/requirements.md`) resta valida: i requisiti della v1 sono citati come "v1 Requirement N". La v1 non contiene funzioni di masterizzazione (v1 Requirement 24.1 e 25.5); la masterizzazione esce con la versione 2.0.0.
 
-Hardware di riferimento (decisione D9): Lite-On iHAS124 per la scrittura e la scansione C1/C2/CU, Lite-On OEM DH16AFSH (fw DS2M) per la verifica bit-perfect incrociata, entrambi tramite bridge USB ICY BOX IB-525-U3.
+Hardware di riferimento (decisione D9, rivista il 2026-12-11): Lite-On OEM DH16AFSH (fw DS2M) tramite bridge USB ICY BOX IB-525-U3, per la scrittura, la verifica bit-perfect e la scansione di qualità. La verifica incrociata su un secondo Drive è facoltativa, se disponibile.
 
 Restano fuori scope: scrittura di DVD e BD, CD dati e CD misti (Enhanced CD), conversione hi-res→16/44,1, masterizzazione su Linux/macOS, scrittura multisessione.
 
