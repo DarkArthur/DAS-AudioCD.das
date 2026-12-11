@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="using:DAS.Design.Controls"
+             xmlns:charts="using:DAS.Design.Charts"
              xmlns:vm="using:DiscCheck.App.ViewModels"
              x:Class="DiscCheck.App.Views.BurnView"
              x:DataType="vm:BurnViewModel">
@@ -125,11 +126,65 @@
           </ItemsControl>
         </Border>
 
+        <!-- Burn_Job (v2 Requirements 9 and 10): Test_Write only until milestone B3 -->
         <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
-          <Button Classes="primary" Content="Masterizza" IsEnabled="False" />
-          <TextBlock Classes="Body" Text="{Binding BurnUnavailable}" VerticalAlignment="Center" TextWrapping="Wrap"
+          <TextBlock Classes="Body" Text="Velocità di scrittura" VerticalAlignment="Center"
+                     Foreground="{DynamicResource Das.Brush.TextSecondary}" />
+          <ComboBox ItemsSource="{Binding WriteSpeeds}" SelectedItem="{Binding SelectedWriteSpeed}" MinWidth="180" />
+          <CheckBox Content="Prova di scrittura (Test_Write)" IsChecked="{Binding TestWrite, Mode=OneWay}"
+                    IsEnabled="{Binding TestWriteEditable}" Margin="16,0,0,0" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
+          <Button Classes="primary" Content="Masterizza…" Command="{Binding PrepareBurnCommand}" />
+          <Button Classes="secondary" Content="Annulla masterizzazione" Command="{Binding CancelBurnCommand}"
+                  IsVisible="{Binding IsBurning}" />
+        </StackPanel>
+        <TextBlock Classes="Body" Text="{Binding BurnUnavailable}" TextWrapping="Wrap"
+                   Foreground="{DynamicResource Das.Brush.TextSecondary}" />
+
+        <Border Classes="card" IsVisible="{Binding IsConfirming}"
+                Background="{DynamicResource Das.Brush.Status.WarnSurface}"
+                BorderBrush="{DynamicResource Das.Brush.Status.Warn}">
+          <StackPanel Spacing="{DynamicResource Das.Space.2}">
+            <TextBlock Classes="Body" Text="Conferma la masterizzazione"
+                       FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                       Foreground="{DynamicResource Das.Brush.Text}" />
+            <ItemsControl ItemsSource="{Binding ConfirmationLines}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                  <TextBlock Classes="Body" Text="{Binding}" TextWrapping="Wrap"
+                             Foreground="{DynamicResource Das.Brush.Text}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
+              <Button Classes="primary" Content="Avvia" Command="{Binding ConfirmBurnCommand}" />
+              <Button Classes="secondary" Content="Annulla" Command="{Binding CancelPrepareCommand}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <StackPanel Spacing="{DynamicResource Das.Space.1}" IsVisible="{Binding IsBurning}">
+          <TextBlock Classes="Body" Text="{Binding BurnStepText}" FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                     Foreground="{DynamicResource Das.Brush.Text}" />
+          <ProgressBar Minimum="0" Maximum="100" Value="{Binding BurnPercent}" Height="8" />
+          <TextBlock Classes="Body" Text="{Binding BurnDetails}"
                      Foreground="{DynamicResource Das.Brush.TextSecondary}" />
         </StackPanel>
+
+        <Border Classes="card" IsVisible="{Binding HasBurnResult}">
+          <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
+            <controls:DasStatusBadge Status="Ok" VerticalAlignment="Top" IsVisible="{Binding BurnSucceeded}" />
+            <controls:DasStatusBadge Status="Ko" VerticalAlignment="Top" IsVisible="{Binding !BurnSucceeded}" />
+            <TextBlock Classes="Body" Text="{Binding BurnResult}" TextWrapping="Wrap" VerticalAlignment="Center"
+                       Foreground="{DynamicResource Das.Brush.Text}" />
+          </StackPanel>
+        </Border>
+
+        <charts:DasChartView MinHeight="240"
+                             IsVisible="{Binding BurnChartSeries, Converter={x:Static ObjectConverters.IsNotNull}}"
+                             Series="{Binding BurnChartSeries}"
+                             AxisSpec="{Binding BurnAxisSpec}" />
       </StackPanel>
     </StackPanel>
   </ScrollViewer>

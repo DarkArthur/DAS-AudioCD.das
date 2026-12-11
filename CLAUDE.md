@@ -15,7 +15,7 @@ Applicazione desktop Windows 10/11 x64 per il controllo qualità dei CD audio ma
 - `src/DiscCheck.Scsi`: `IScsiTransport`, MMC, WinScsiPassThrough (-> Core).
 - `src/DiscCheck.Scanners`: scanner di qualità (-> Core, Scsi).
 - `src/DiscCheck.Verify`: verifica bit-perfect (-> Core, Scsi).
-- `src/DiscCheck.Burn`: masterizzazione (v2, `.kiro/specs/disccheck-burn/`): capacità di scrittura, importazione dei progetti, in seguito sessione di scrittura (-> Core, Scsi). Modello, layout e validazione Red Book sono funzioni pure in `DiscCheck.Core/Burning`.
+- `src/DiscCheck.Burn`: masterizzazione (v2, `.kiro/specs/disccheck-burn/`): capacità di scrittura, importazione dei progetti, immagine del disco e sessione di scrittura SAO (`BurnSession`; solo Test_Write fino a B3) (-> Core, Scsi). Modello, layout, validazione Red Book e cue sheet sono funzioni pure in `DiscCheck.Core/Burning`.
 - `src/DiscCheck.Data`: SQLite, migrazioni, repository (-> Core).
 - `src/DAS.Design`: token, stili, icone; solo Avalonia 11, nessun `DiscCheck.*`.
 - `src/DAS.Design.Charts`: grafici (Styling, Interaction, Formatting, Export, Models); solo `DAS.Design` e ScottPlot.Avalonia 5.x, nessun `DiscCheck.*`. Changelog in `CHANGELOG.md`.

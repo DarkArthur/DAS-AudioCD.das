@@ -114,6 +114,7 @@ public static class Program
                         sp.GetRequiredService<DriveViewModel>(), sp.GetRequiredService<DiscViewModel>(),
                         sp.GetRequiredService<C2ReliabilityTestRunner>(), startup.ScansEnabled));
                     services.AddSingleton<DriveOperationGate>();
+                    services.AddSingleton<IPowerRequest, WindowsPowerRequest>();
                     services.AddSingleton<ScanViewModel>();
                     services.AddSingleton<VerifyViewModel>();
                     services.AddSingleton(sp => new SourceProbe(sp.GetRequiredService<IFlacDecoder>()));

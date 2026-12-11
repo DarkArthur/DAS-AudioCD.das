@@ -17,5 +17,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\DiscCheck.App\DiscCheck.App.csproj" />
+    <Compile Include="..\DiscCheck.Scsi.Tests\FakeScsiTransport.cs" Link="Fakes\FakeScsiTransport.cs" />
+    <Compile Include="..\DiscCheck.Scsi.Tests\FakeBurner.cs" Link="Fakes\FakeBurner.cs" />
+    <Content Include="..\Fixtures\dh16afsh-*.bin" Link="Fixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

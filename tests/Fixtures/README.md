@@ -57,3 +57,5 @@ Seconda cattura dello stesso giorno con un **CD-R vuoto** (`dh16afsh-blank-*.bin
 | `dh16afsh-blank-mode-sense-2a.bin` | `5A 08 2A` (512) | 80 |
 | `dh16afsh-blank-read-disc-information.bin` | `51` | 34 |
 | `dh16afsh-blank-read-track-information.bin` | `52 01 … FF` | 36 |
+
+Le catture `dh16afsh-blank-*` sono anche lo stato iniziale di `FakeBurner` (`tests/DiscCheck.Scsi.Tests`), il masterizzatore simulato dei test di `BurnSession` e del `BurnViewModel` (linkato in `DiscCheck.App.Tests`). Le risposte ai comandi di scrittura (MODE SELECT, SEND CUE SHEET, WRITE, SYNCHRONIZE CACHE) sono simulate, non catturate.

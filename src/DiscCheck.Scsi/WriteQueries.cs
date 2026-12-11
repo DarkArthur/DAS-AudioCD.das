@@ -47,7 +47,7 @@ public sealed record BufferCapacity(long TotalBytes, long FreeBytes);
 public enum WriteType { Packet = 0, TrackAtOnce = 1, SessionAtOnce = 2, Raw = 3, Other = -1 }
 
 /// <summary>Write Parameters mode page 0x05 (MMC-6 7.5.4). <see cref="Page"/> keeps the page bytes for MODE SELECT in B2.</summary>
-public sealed record WriteParametersPage(
+public sealed partial record WriteParametersPage(
     bool BufferUnderrunFree,
     bool TestWrite,
     WriteType WriteType,

@@ -13,7 +13,7 @@ namespace DiscCheck.Scsi;
 /// <see cref="ScsiResult"/>. No automatic retry is ever performed (Requirement 2.14).
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed unsafe partial class WinScsiPassThrough : IScsiTransport
+public sealed unsafe partial class WinScsiPassThrough : IScsiTransport, IExclusiveAccess
 {
     /// <summary>Default command timeout (Requirement 2.6).</summary>
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
@@ -27,6 +27,9 @@ public sealed unsafe partial class WinScsiPassThrough : IScsiTransport
     private const int SenseLength = 32;
     private const uint IoctlScsiPassThroughDirect = 0x4D014;
     private const uint IoctlScsiGetCapabilities = 0x41010;
+    private const uint FsctlLockVolume = 0x90018;
+    private const uint FsctlUnlockVolume = 0x9001C;
+    private const uint FsctlDismountVolume = 0x90020;
 
     private const uint GenericRead = 0x80000000;
     private const uint GenericWrite = 0x40000000;
@@ -97,6 +100,41 @@ public sealed unsafe partial class WinScsiPassThrough : IScsiTransport
     /// <inheritdoc />
     /// <remarks>From <c>IOCTL_SCSI_GET_CAPABILITIES</c>: no limit when the query fails or reports none.</remarks>
     public int MaxTransferBytes => _maxTransferBytes;
+
+    private bool _volumeLocked;
+
+    /// <inheritdoc />
+    /// <remarks>FSCTL_LOCK_VOLUME then FSCTL_DISMOUNT_VOLUME on the handle used for the SCSI commands.</remarks>
+    public bool TryLockVolume(out int win32Error)
+    {
+        win32Error = 0;
+        lock (_gate)
+        {
+            if (_handle is null || _disposed) { win32Error = 6; return false; }
+            if (_volumeLocked) return true;
+            if (!DeviceIoControl(_handle, FsctlLockVolume, null, 0, null, 0, out _, 0))
+            {
+                win32Error = Marshal.GetLastPInvokeError();
+                _log.Warning("SCSI {Drive}: FSCTL_LOCK_VOLUME failed, Win32 error {Code}", _driveLetter, win32Error);
+                return false;
+            }
+            if (!DeviceIoControl(_handle, FsctlDismountVolume, null, 0, null, 0, out _, 0))
+                _log.Information("SCSI {Drive}: FSCTL_DISMOUNT_VOLUME failed, Win32 error {Code}", _driveLetter, Marshal.GetLastPInvokeError());
+            _volumeLocked = true;
+            return true;
+        }
+    }
+
+    /// <inheritdoc />
+    public void UnlockVolume()
+    {
+        lock (_gate)
+        {
+            if (!_volumeLocked || _handle is null || _disposed) return;
+            DeviceIoControl(_handle, FsctlUnlockVolume, null, 0, null, 0, out _, 0);
+            _volumeLocked = false;
+        }
+    }
 
     /// <summary>Error from opening the drive, or null if the drive was opened.</summary>
     public TransportError? OpenError => _openError;

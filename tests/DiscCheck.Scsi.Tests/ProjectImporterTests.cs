@@ -114,4 +114,75 @@ public sealed class ProjectImporterTests : IDisposable
         File.Delete(b);
         SourceProbe.ChangedFiles(project).Should().BeEquivalentTo([a, b]);
     }
+
+    [Fact]
+    public void DiscImage_HasTheLayoutAndTheSourceAudio_PipelineFeedsItInOrder()
+    {
+        var a = Wav("01.wav", 588 * 310 + 100);
+        var b = Wav("02.wav", 588 * 305);
+        var project = new ProjectImporter(_probe).FromFolder(_dir);
+        project = project with { Tracks = [project.Tracks[0], project.Tracks[1] with { SilencePregapFrames = 75 }] };
+        var layout = RedBookValidator.Validate(project, _probe.InspectAll(project), null).Layout!;
+
+        using var image = new DiscImageBuilder(_probe).Build(project, layout, Path.Combine(_dir, "img"));
+
+        image.FirstLba.Should().Be(-150);
+        image.Sectors.Should().Be(layout.TotalFrames);
+        var bytes = File.ReadAllBytes(image.Path);
+        bytes.Should().HaveCount(layout.TotalFrames * 2352);
+        bytes.AsSpan(0, 150 * 2352).ContainsAnyExcept((byte)0).Should().BeFalse("pregap of track 1 is silence");
+        var audioA = File.ReadAllBytes(a)[44..];
+        var audioB = File.ReadAllBytes(b)[44..];
+        bytes.AsSpan((int)layout.Tracks[0].AudioStartPosition * 4, audioA.Length).ToArray().Should().Equal(audioA);
+        bytes.AsSpan((int)layout.Tracks[1].AudioStartPosition * 4, audioB.Length).ToArray().Should().Equal(audioB);
+        bytes.AsSpan((int)layout.Tracks[1].PregapStartPosition * 4, 75 * 2352).ContainsAnyExcept((byte)0).Should().BeFalse();
+        image.TrackAudioSha256[0].Should().Be(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(audioA)));
+
+        using var pipeline = new BurnPipeline(image, 65536, capacity: 8);
+        var fed = new List<byte>();
+        int lba = -150;
+        while (pipeline.Next(CancellationToken.None) is { } block)
+        {
+            block.Lba.Should().Be(lba);
+            block.Sectors.Should().BeLessThanOrEqualTo(27);
+            lba += block.Sectors;
+            fed.AddRange(block.Data);
+        }
+        lba.Should().Be(layout.LeadOutLba);
+        fed.Should().Equal(bytes);
+
+        var path = image.Path;
+        image.Dispose();
+        File.Exists(path).Should().BeFalse("the image is deleted after the job");
+    }
+
+    [Fact]
+    public void DiscImage_CancelledBuild_LeavesNoFile()
+    {
+        Wav("01.wav", 588 * 400);
+        var project = new ProjectImporter(_probe).FromFolder(_dir);
+        var layout = RedBookValidator.Validate(project, _probe.InspectAll(project), null).Layout!;
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var folder = Path.Combine(_dir, "img");
+
+        var act = () => new DiscImageBuilder(_probe).Build(project, layout, folder, ct: cts.Token);
+
+        act.Should().Throw<OperationCanceledException>();
+        Directory.EnumerateFiles(folder).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void DiscImage_ChangedSourceLength_IsRefused()
+    {
+        var a = Wav("01.wav", 588 * 400);
+        var project = new ProjectImporter(_probe).FromFolder(_dir);
+        var layout = RedBookValidator.Validate(project, _probe.InspectAll(project), null).Layout!;
+        File.Delete(a);
+        Wav("01.wav", 588 * 300);
+
+        var act = () => new DiscImageBuilder(_probe).Build(project, layout, Path.Combine(_dir, "img"));
+
+        act.Should().Throw<DiscImageException>().WithMessage("*lunghezza prevista*");
+    }
 }
