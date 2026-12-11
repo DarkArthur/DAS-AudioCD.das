@@ -1,7 +1,7 @@
 name: Promote development to main
 
 # Dopo ogni merge su development apre (se serve) la PR development -> main
-# e abilita l'auto-merge: la PR si fonde quando i controlli richiesti passano.
+# e la fonde quando la CI della PR e' passata.
 on:
   push:
     branches: [development]
@@ -29,8 +29,6 @@ jobs:
 
       - name: Open or update PR development -> main
         run: |
-          # Auto-merge richiede branch protection (piano Pro o repo pubblico).
-          # In mancanza: attende i check della PR e poi fonde.
           # Waits only for the checks of the "CI" workflow. The PR head commit also carries the checks of the workflow
           # that is running this script, so waiting for "all checks" never ends once they are visible (public repo).
           wait_ci() {
@@ -47,12 +45,9 @@ jobs:
             done
             echo "Timeout in attesa della CI sulla PR #$1."; return 1
           }
+          # Always waits for the CI before merging. "gh pr merge --auto" is not used: without required status checks in
+          # the branch protection it merges at once, before "Build and test" has finished.
           merge_pr() {
-            if gh pr merge "$1" --auto --merge 2>/dev/null; then
-              echo "Auto-merge abilitato su PR #$1"
-              return 0
-            fi
-            echo "Auto-merge non disponibile: attendo i check e fondo."
             sleep 30
             wait_ci "$1"
             gh pr merge "$1" --merge
@@ -71,5 +66,5 @@ jobs:
             num=$(gh pr list --base main --head development --state open --json number --jq '.[0].number')
           fi
 
-          # Auto-merge con merge commit (non squash): release-please legge i singoli commit.
+          # Merge commit (non squash): release-please legge i singoli commit.
           merge_pr "$num"
