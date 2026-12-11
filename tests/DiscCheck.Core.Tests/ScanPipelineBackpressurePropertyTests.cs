@@ -47,10 +47,12 @@ public class ScanPipelineBackpressurePropertyTests
                 seen.Add(s);
             }, CancellationToken.None));
 
-        // Wait until the producer stops advancing: it must be blocked by a full channel, not finished.
+        // Wait until the producer stops advancing: it must be blocked by a full channel, not finished. A pause shorter
+        // than the channel capacity is a scheduling hiccup on a slow machine (CI), not the backpressure: keep waiting.
+        // A producer that never blocks still fails, because it reaches count.
         int last = -1, stableFor = 0;
         var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (stableFor < 5 && DateTime.UtcNow < deadline)
+        while ((stableFor < 5 || last < ScanPipeline.ChannelCapacity) && DateTime.UtcNow < deadline)
         {
             Thread.Sleep(10);
             int now = scanner.Produced;
