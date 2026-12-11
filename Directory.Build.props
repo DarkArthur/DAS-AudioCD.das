@@ -3,4 +3,15 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+
+  <!--
+    Local builds take the version of the latest release from the release-please manifest, so "dotnet run" reports
+    the real version (and the update check compares against it) instead of the SDK default 1.0.0.
+    The release pipeline passes -p:Version, which wins; a project that sets <Version> itself keeps its own.
+  -->
+  <PropertyGroup Condition="'$(Version)' == ''">
+    <_ReleasePleaseManifest>$(MSBuildThisFileDirectory).release-please-manifest.json</_ReleasePleaseManifest>
+    <_ReleasePleaseVersion Condition="Exists('$(_ReleasePleaseManifest)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_ReleasePleaseManifest)')), '"\."\s*:\s*"([^"]+)"').Groups[1].Value)</_ReleasePleaseVersion>
+    <Version Condition="'$(_ReleasePleaseVersion)' != ''">$(_ReleasePleaseVersion)</Version>
+  </PropertyGroup>
 </Project>
