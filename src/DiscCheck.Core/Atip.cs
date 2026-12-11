@@ -54,6 +54,27 @@ public static class AtipParser
         error = null;
         return true;
     }
+
+    /// <summary>Header plus the descriptor up to the last possible lead-out start time (bytes 12-14).</summary>
+    public const int CapacityMinLength = 15;
+
+    /// <summary>
+    /// Last possible start of the lead-out (bytes 12-14, mm:ss:ff) as an LBA: the capacity of a blank CD-R/RW
+    /// (v2 Requirement 3.2). Byte 6 bit 6 is the disc type (1 = CD-RW).
+    /// </summary>
+    public static bool TryParseCapacity(ReadOnlySpan<byte> data, out int leadOutLba, out bool rewritable)
+    {
+        leadOutLba = 0;
+        rewritable = false;
+        if (data.Length < CapacityMinLength) return false;
+
+        var t = new AtipTime(data[12], data[13], data[14]);
+        if (!t.IsValid || t.Minutes > 89) return false;
+
+        leadOutLba = (t.Minutes * 60 + t.Seconds) * 75 + t.Frames - 150;
+        rewritable = (data[6] & 0x40) != 0;
+        return true;
+    }
 }
 
 /// <summary>

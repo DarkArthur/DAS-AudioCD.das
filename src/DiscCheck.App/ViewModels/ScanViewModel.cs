@@ -78,6 +78,7 @@ public sealed partial class ScanViewModel : ObservableObject
 
     private IQualityScanner? _scanner;
     private int _probeVersion;
+    private readonly DriveOperationGate? _driveGate;
     private int? _confirmedKBps;
     private bool _revertingSpeed;
     private int _widthPx = DefaultChartWidthPx;
@@ -88,8 +89,9 @@ public sealed partial class ScanViewModel : ObservableObject
                          IScanSpeedService speed, ScanPipeline pipeline, StartupInfo startup,
                          IArchive? archive = null, ILiteOnMethodSetting? liteOn = null,
                          IDriveHardwareHints? hints = null, SettingsStore? settings = null,
-                         Exporter? exporter = null)
+                         Exporter? exporter = null, DriveOperationGate? gate = null)
     {
+        _driveGate = gate;
         _exporter = exporter;
         _settings = settings;
         _liteOn = liteOn ?? new LiteOnMethodSetting();
@@ -476,6 +478,13 @@ public sealed partial class ScanViewModel : ObservableObject
             return;
 
         ResetRun();
+        IDisposable? lease = null;
+        if (_driveGate is not null && (lease = _driveGate.TryAcquire(info.Letter, "Scansione")) is null)
+        {
+            ErrorMessage = _driveGate.BusyMessage(info.Letter);
+            return;
+        }
+
         State = ScanState.Running;
         StatusText = StatusRunning;
         RefreshAvailability();
@@ -520,6 +529,7 @@ public sealed partial class ScanViewModel : ObservableObject
         }
         finally
         {
+            lease?.Dispose();
             _cts?.Dispose();
             _cts = null;
             State = ScanState.Idle;

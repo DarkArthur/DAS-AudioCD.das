@@ -11,7 +11,7 @@ public class SettingsRoundTripPropertyTests
     [Property(MaxTest = 100)]
     public bool Settings_JsonRoundTrip(
         uint meanRaw, uint warnRaw, uint koExtra, byte speed, bool liteOnOld, byte pathSeed, bool debug,
-        bool dark, byte reread, byte timeout, byte years)
+        bool dark, byte reread, byte timeout, byte years, bool burnPreview)
     {
         var warn = warnRaw / 1000.0;
         var settings = new Settings
@@ -25,6 +25,7 @@ public class SettingsRoundTripPropertyTests
             RereadAttempts = 1 + reread % 10,
             ScsiTimeoutSeconds = 1 + timeout % 300,
             RecheckYears = 5 + years % 6,
+            BurnPreview = burnPreview,
         };
         if (SettingsValidator.Validate(settings).Count != 0) return false;
 

@@ -10,14 +10,19 @@ namespace DiscCheck.App.ViewModels;
 public sealed partial class MainWindowViewModel : ObservableObject
 {
     /// <summary>Position of the Archivio/Degrado tab in the main TabControl.</summary>
-    public const int DegradationTabIndex = 6;
+    public const int DegradationTabIndex = 7;
 
     public MainWindowViewModel(StartupInfo startup, DriveViewModel drives, DiscViewModel disc, ScanViewModel scan,
                                VerifyViewModel verify, HistoryViewModel history, ArchiveOpenResult archive,
                                SettingsViewModel? settings = null, SettingsLoadResult? settingsLoad = null,
                                ComparisonViewModel? comparison = null, DegradationViewModel? degradation = null,
-                               C2ReliabilityViewModel? c2Reliability = null, UpdateNotificationViewModel? updates = null)
+                               C2ReliabilityViewModel? c2Reliability = null, UpdateNotificationViewModel? updates = null,
+                               BurnViewModel? burn = null, SettingsStore? settingsStore = null)
     {
+        Burn = burn;
+        ShowBurn = burn is not null && settingsStore?.Current.BurnPreview == true;
+        if (settingsStore is not null)
+            settingsStore.Changed += s => ShowBurn = Burn is not null && s.BurnPreview;
         Updates = updates;
         C2Reliability = c2Reliability;
         Settings = settings;
@@ -79,6 +84,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public ComparisonViewModel? Comparison { get; }
 
     public DegradationViewModel? Degradation { get; }
+
+    /// <summary>Masterizza view, shown only with the burnPreview setting until B3 (v2 design decision 9).</summary>
+    public BurnViewModel? Burn { get; }
+
+    [ObservableProperty] private bool _showBurn;
 
     [ObservableProperty] private int _selectedTabIndex;
 

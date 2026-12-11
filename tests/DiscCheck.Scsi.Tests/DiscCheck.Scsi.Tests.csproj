@@ -27,6 +27,7 @@
     <ProjectReference Include="..\..\src\DiscCheck.Scsi\DiscCheck.Scsi.csproj" />
     <ProjectReference Include="..\..\src\DiscCheck.Scanners\DiscCheck.Scanners.csproj" />
     <ProjectReference Include="..\..\src\DiscCheck.Verify\DiscCheck.Verify.csproj" />
+    <ProjectReference Include="..\..\src\DiscCheck.Burn\DiscCheck.Burn.csproj" />
   </ItemGroup>
 
 </Project>

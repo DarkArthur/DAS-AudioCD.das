@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\DiscCheck.Core\DiscCheck.Core.csproj" />
     <ProjectReference Include="..\..\src\DiscCheck.Scanners\DiscCheck.Scanners.csproj" />
     <ProjectReference Include="..\..\src\DiscCheck.Verify\DiscCheck.Verify.csproj" />
+    <ProjectReference Include="..\..\src\DiscCheck.Burn\DiscCheck.Burn.csproj" />
     <ProjectReference Include="..\..\src\DiscCheck.Codecs.Flake\DiscCheck.Codecs.Flake.csproj" />
   </ItemGroup>
 

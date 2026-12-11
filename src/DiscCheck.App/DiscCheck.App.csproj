@@ -5,6 +5,7 @@
     <ProjectReference Include="..\DiscCheck.Scsi\DiscCheck.Scsi.csproj" />
     <ProjectReference Include="..\DiscCheck.Scanners\DiscCheck.Scanners.csproj" />
     <ProjectReference Include="..\DiscCheck.Verify\DiscCheck.Verify.csproj" />
+    <ProjectReference Include="..\DiscCheck.Burn\DiscCheck.Burn.csproj" />
     <ProjectReference Include="..\DiscCheck.Data\DiscCheck.Data.csproj" />
     <ProjectReference Include="..\DiscCheck.Codecs.Flake\DiscCheck.Codecs.Flake.csproj" />
     <ProjectReference Include="..\DAS.Design\DAS.Design.csproj" />

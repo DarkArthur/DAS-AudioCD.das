@@ -18,7 +18,7 @@ public class ViewsStartupSmokeTests
         foreach (var view in new[]
                  {
                      nameof(DriveView), nameof(DiscView), nameof(ScanView), nameof(VerifyView), nameof(HistoryView),
-                     nameof(ComparisonView), nameof(DegradationView), nameof(SettingsView), nameof(C2ReliabilityPanel),
+                     nameof(ComparisonView), nameof(DegradationView), nameof(SettingsView), nameof(C2ReliabilityPanel), nameof(BurnView),
                  })
         {
             data.Add(view, "Light");
@@ -38,6 +38,7 @@ public class ViewsStartupSmokeTests
         nameof(DegradationView) => new DegradationView(),
         nameof(SettingsView) => new SettingsView(),
         nameof(C2ReliabilityPanel) => new C2ReliabilityPanel(),
+        nameof(BurnView) => new BurnView(),
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 

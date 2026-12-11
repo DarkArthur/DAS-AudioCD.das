@@ -15,6 +15,7 @@ Applicazione desktop Windows 10/11 x64 per il controllo qualità dei CD audio ma
 - `src/DiscCheck.Scsi`: `IScsiTransport`, MMC, WinScsiPassThrough (-> Core).
 - `src/DiscCheck.Scanners`: scanner di qualità (-> Core, Scsi).
 - `src/DiscCheck.Verify`: verifica bit-perfect (-> Core, Scsi).
+- `src/DiscCheck.Burn`: masterizzazione (v2, `.kiro/specs/disccheck-burn/`): capacità di scrittura, importazione dei progetti, in seguito sessione di scrittura (-> Core, Scsi). Modello, layout e validazione Red Book sono funzioni pure in `DiscCheck.Core/Burning`.
 - `src/DiscCheck.Data`: SQLite, migrazioni, repository (-> Core).
 - `src/DAS.Design`: token, stili, icone; solo Avalonia 11, nessun `DiscCheck.*`.
 - `src/DAS.Design.Charts`: grafici (Styling, Interaction, Formatting, Export, Models); solo `DAS.Design` e ScottPlot.Avalonia 5.x, nessun `DiscCheck.*`. Changelog in `CHANGELOG.md`.
@@ -22,6 +23,8 @@ Applicazione desktop Windows 10/11 x64 per il controllo qualità dei CD audio ma
 
 ## Regole
 - Tutto l'hardware passa da `IScsiTransport`.
+- Un'operazione su un drive (Scansione, Verifica, Masterizza) prende il drive da `DriveOperationGate` e lo rilascia alla fine.
+- La vista Masterizza resta dietro l'impostazione `burnPreview` fino alla milestone B3.
 - I ViewModel orchestrano soltanto; la logica di dominio sta in funzioni pure nel Core.
 - Colori e temi solo tramite Design_Token `Das.*`.
 - I grafici si mostrano solo con `DasChartView`.

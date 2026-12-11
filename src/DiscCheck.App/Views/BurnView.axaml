@@ -1,0 +1,136 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:DAS.Design.Controls"
+             xmlns:vm="using:DiscCheck.App.ViewModels"
+             x:Class="DiscCheck.App.Views.BurnView"
+             x:DataType="vm:BurnViewModel">
+  <ScrollViewer>
+    <StackPanel Margin="16" Spacing="{DynamicResource Das.Space.2}">
+      <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
+        <controls:DasIcon IconName="das.disc.cd" Size="24"
+                          Foreground="{DynamicResource Das.Brush.Text}" />
+        <TextBlock Text="Masterizza (anteprima)"
+                   VerticalAlignment="Center"
+                   FontFamily="{DynamicResource Das.Font.Primary}"
+                   FontSize="{DynamicResource Das.Text.Title.Size}"
+                   FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                   Foreground="{DynamicResource Das.Brush.Text}" />
+      </StackPanel>
+
+      <!-- Drive write capabilities and medium (v2 Requirement 3) -->
+      <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
+        <Button Classes="secondary" Content="Leggi capacità di scrittura" Command="{Binding ReadCapabilitiesCommand}" />
+      </StackPanel>
+      <Border Classes="card" IsVisible="{Binding HasCapabilities}">
+        <ItemsControl ItemsSource="{Binding CapabilityLines}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <TextBlock Classes="Body" Text="{Binding}" TextWrapping="Wrap"
+                         Foreground="{DynamicResource Das.Brush.Text}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+
+      <!-- Project (v2 Requirements 2 and 4) -->
+      <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
+        <Button x:Name="NewFromFolder" Classes="secondary" Content="Nuovo da cartella…" IsEnabled="{Binding IsIdle}" />
+        <Button x:Name="NewFromCue" Classes="secondary" Content="Nuovo da CUE…" IsEnabled="{Binding IsIdle}" />
+        <Button x:Name="OpenProject" Classes="secondary" Content="Apri progetto…" IsEnabled="{Binding IsIdle}" />
+        <Button x:Name="SaveProject" Classes="secondary" Content="Salva progetto…" IsEnabled="{Binding HasProject}" />
+      </StackPanel>
+      <TextBlock Classes="Body" Text="{Binding StatusText}" TextWrapping="Wrap"
+                 Foreground="{DynamicResource Das.Brush.TextSecondary}" />
+
+      <Border Classes="card" IsVisible="{Binding HasErrorMessage}"
+              Background="{DynamicResource Das.Brush.Status.KoSurface}"
+              BorderBrush="{DynamicResource Das.Brush.Status.Ko}">
+        <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
+          <controls:DasStatusBadge Status="Ko" VerticalAlignment="Top" />
+          <TextBlock Classes="Body" Text="{Binding ErrorMessage}" TextWrapping="Wrap"
+                     VerticalAlignment="Center"
+                     Foreground="{DynamicResource Das.Brush.Text}" />
+        </StackPanel>
+      </Border>
+
+      <StackPanel Spacing="{DynamicResource Das.Space.2}" IsVisible="{Binding HasProject}">
+        <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
+          <TextBlock Classes="Body" Text="Titolo del disco" VerticalAlignment="Center"
+                     Foreground="{DynamicResource Das.Brush.TextSecondary}" />
+          <TextBox Text="{Binding ProjectName}" Width="320" />
+          <TextBlock Classes="Body" Text="MCN (UPC/EAN)" VerticalAlignment="Center" Margin="16,0,0,0"
+                     Foreground="{DynamicResource Das.Brush.TextSecondary}" />
+          <TextBox Text="{Binding Mcn}" Width="180" Watermark="13 cifre" />
+        </StackPanel>
+        <TextBlock Classes="Body" Text="{Binding Summary}"
+                   Foreground="{DynamicResource Das.Brush.Text}" />
+
+        <Border Classes="card">
+          <StackPanel Spacing="{DynamicResource Das.Space.1}">
+            <Grid ColumnDefinitions="60,280,170,130,90,*">
+              <TextBlock Classes="Body" Grid.Column="0" Text="Traccia" FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                         Foreground="{DynamicResource Das.Brush.Text}" />
+              <TextBlock Classes="Body" Grid.Column="1" Text="Titolo" FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                         Foreground="{DynamicResource Das.Brush.Text}" />
+              <TextBlock Classes="Body" Grid.Column="2" Text="ISRC" FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                         Foreground="{DynamicResource Das.Brush.Text}" />
+              <TextBlock Classes="Body" Grid.Column="3" Text="Pausa prima (s)" FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                         Foreground="{DynamicResource Das.Brush.Text}" />
+              <TextBlock Classes="Body" Grid.Column="4" Text="Durata" FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                         Foreground="{DynamicResource Das.Brush.Text}" />
+              <TextBlock Classes="Body" Grid.Column="5" Text="File" FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                         Foreground="{DynamicResource Das.Brush.Text}" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Tracks}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:BurnTrackViewModel">
+                  <Grid ColumnDefinitions="60,280,170,130,90,*" Margin="0,4,0,0">
+                    <TextBlock Classes="Body" Grid.Column="0" Text="{Binding Number}" VerticalAlignment="Center"
+                               Foreground="{DynamicResource Das.Brush.Text}" />
+                    <TextBox Grid.Column="1" Text="{Binding Title}" Margin="0,0,8,0" />
+                    <TextBox Grid.Column="2" Text="{Binding Isrc}" Watermark="CC-XXX-YY-NNNNN" Margin="0,0,8,0" />
+                    <NumericUpDown Grid.Column="3" Value="{Binding PauseSeconds}" Minimum="0" Maximum="600"
+                                   Increment="1" FormatString="0.##" Margin="0,0,8,0" />
+                    <TextBlock Classes="Body" Grid.Column="4" Text="{Binding Length}" VerticalAlignment="Center"
+                               Foreground="{DynamicResource Das.Brush.Text}" />
+                    <TextBlock Classes="Body" Grid.Column="5" Text="{Binding Files}" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource Das.Brush.TextSecondary}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <!-- Red Book validation (v2 Requirement 5) -->
+        <TextBlock Classes="Body" Text="{Binding ValidationSummary}" FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                   Foreground="{DynamicResource Das.Brush.Text}" />
+        <Border Classes="card" IsVisible="{Binding HasIssues}">
+          <ItemsControl ItemsSource="{Binding Issues}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:BurnIssueRow">
+                <Grid ColumnDefinitions="80,90,130,*" Margin="0,2,0,0">
+                  <TextBlock Classes="Body" Grid.Column="0" Text="{Binding Severity}"
+                             Foreground="{DynamicResource Das.Brush.Text}" />
+                  <TextBlock Classes="Body" Grid.Column="1" Text="{Binding Where}"
+                             Foreground="{DynamicResource Das.Brush.Text}" />
+                  <TextBlock Classes="Body" Grid.Column="2" Text="{Binding Rule}"
+                             Foreground="{DynamicResource Das.Brush.TextSecondary}" />
+                  <TextBlock Classes="Body" Grid.Column="3" Text="{Binding Message}" TextWrapping="Wrap"
+                             Foreground="{DynamicResource Das.Brush.Text}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+
+        <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
+          <Button Classes="primary" Content="Masterizza" IsEnabled="False" />
+          <TextBlock Classes="Body" Text="{Binding BurnUnavailable}" VerticalAlignment="Center" TextWrapping="Wrap"
+                     Foreground="{DynamicResource Das.Brush.TextSecondary}" />
+        </StackPanel>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
