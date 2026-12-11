@@ -93,5 +93,9 @@ Note sulla cattura del DH16AFSH:
 - La pagina 0x05 ha come valore corrente Packet con BUFE attivo: la sessione di scrittura (B2) dovrà impostare il SAO con MODE SELECT.
 - Buffer del Drive: 256 KiB, secondo READ BUFFER CAPACITY.
 - Le risposte sono nelle fixture `tests/Fixtures/dh16afsh-*.bin`, coperte da `Dh16afshCaptureTests`.
+- Seconda cattura, stesso giorno, con un CD-R vuoto (`dh16afsh-blank-*.bin`):
+  - Stato "vuoto" e feature 0x002E corrente. Con un CD-R inserito il bit CD-RW si azzera: la feature descrive il supporto presente.
+  - Ultimo lead-out possibile 79:59:73, cioè LBA 359.848. READ TRACK INFORMATION riporta NWA 0 e 359.846 blocchi liberi, 2 in meno della posizione del lead-out. In SAO la capacità va controllata sul lead-out ATIP.
+  - Media_ID 97:34:23, lo stesso del disco finalizzato: probabilmente stessa marca di supporti.
 
-Da fare: ripetere la cattura sull'iHAS124, possibilmente con un CD-R vuoto inserito (stato del supporto, capacità e Media_ID). Se l'iHAS124 non è disponibile, rivedere D9 usando il DH16AFSH anche per la scrittura.
+Da fare: ripetere la cattura sull'iHAS124 con un CD-R vuoto. Al 2026-12-11 l'unico Drive collegato è il DH16AFSH; se l'iHAS124 non è disponibile, rivedere D9 usando il DH16AFSH anche per la scrittura.

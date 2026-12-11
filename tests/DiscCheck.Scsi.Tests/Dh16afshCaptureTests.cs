@@ -82,4 +82,51 @@ public class Dh16afshCaptureTests
         report.MaxLeadOutLba.Should().BeNull();
         report.ReadyForBurn.Should().BeFalse();
     }
+
+    // ---- blank CD-R (second capture, same day) -----------------------------------------------------------
+
+    [Fact]
+    public void Blank_CdMasteringIsCurrent_CdRwBitFollowsTheMedium()
+    {
+        var caps = MmcParsers.ParseCdMasteringFeature(Fixture("blank-get-configuration-002e")).Value!;
+        caps.Current.Should().BeTrue();
+        caps.Sao.Should().BeTrue();
+        caps.RwSubcode.Should().BeTrue();
+        caps.CdRw.Should().BeFalse("with a CD-R inserted the drive clears the CD-RW bit");
+        MmcParsers.ParseCdMasteringFeature(Fixture("blank-get-configuration-all")).Value.Should().Be(caps);
+    }
+
+    [Fact]
+    public void Blank_DiscAndTrackInformation()
+    {
+        var info = MmcParsers.ParseDiscInformation(Fixture("blank-read-disc-information")).Value;
+        info.Status.Should().Be(RecordingStatus.Blank);
+        info.LastPossibleLeadOutLba.Should().Be(359848);
+        info.LastSessionLeadInLba.Should().Be((97 * 60 + 34) * 75 + 23 - 450_150);
+
+        var track = MmcParsers.ParseTrackInformation(Fixture("blank-read-track-information")).Value;
+        track.Blank.Should().BeTrue();
+        track.NextWritableAddress.Should().Be(0);
+        track.FreeBlocks.Should().Be(359846);
+    }
+
+    [Fact]
+    public void Probe_BlankCdR_IsReadyForBurn()
+    {
+        var fake = new FakeScsiTransport()
+            .When(WriteQueriesTests.GetCdMasteringCdb, FakeScsiTransport.Response.Good(Fixture("blank-get-configuration-002e")))
+            .When(WriteQueriesTests.ModeSense2AWriteCdb, FakeScsiTransport.Response.Good(Fixture("blank-mode-sense-2a")))
+            .When(WriteQueriesTests.ModeSense05Cdb, FakeScsiTransport.Response.Good(Fixture("blank-mode-sense-05")))
+            .When(WriteQueriesTests.TestUnitReadyCdb, FakeScsiTransport.Response.Good([]))
+            .When(WriteQueriesTests.ReadDiscInfoCdb, FakeScsiTransport.Response.Good(Fixture("blank-read-disc-information")))
+            .When(WriteQueriesTests.ReadAtipCdb, FakeScsiTransport.Response.Good(Fixture("read-atip")));
+
+        var report = WriteCapabilitiesProbe.Probe(fake);
+
+        report.Media.Should().Be(MediaState.Blank);
+        report.MaxLeadOutLba.Should().Be(359848);
+        report.ReadyForBurn.Should().BeTrue();
+        WriteCapabilitiesProbe.Describe(report).Should().Contain("Supporto: CD-R vuoto")
+            .And.Contain(l => l.StartsWith("Capacità: 79:59:73"));
+    }
 }
