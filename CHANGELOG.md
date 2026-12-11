@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/DarkArthur/DAS-AudioCD.das/compare/v1.3.3...v1.4.0) (2026-12-11)
+
+
+### Features
+
+* **burn:** milestone B1, write capabilities, project and Red Book validation ([b9f911f](https://github.com/DarkArthur/DAS-AudioCD.das/commit/b9f911fd0f99978d787b8ff1ddc48fddba8da956))
+
 ## [1.3.3](https://github.com/DarkArthur/DAS-AudioCD.das/compare/v1.3.2...v1.3.3) (2026-12-11)
 
 
