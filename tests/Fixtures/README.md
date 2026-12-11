@@ -32,3 +32,17 @@ Il SEEK e il SET CD SPEED non trasferiscono dati e non hanno fixture.
 | `mode-sense-05.bin` | `5A 08 05` | 60 | header 8 + pagina 0x05 (lunghezza 0x32): BUFE, Write_Type SAO, traccia audio |
 | `mode-sense-2a-write.bin` | `5A 08 2A` (512) | 56 | pagina 0x2A con scrittura CD-R/CD-RW/test e 4 descrittori di velocità (8.467, 5.645, 4.234, 2.822 kB/s) |
 | `read-atip-blank-cdr.bin` | `43 … 04` | 28 | ATIP di CD-R 80 minuti: lead-in 97:26:66, lead-out 79:59:74, disc type CD-R |
+
+## Catture reali del DH16AFSH (`dh16afsh-*.bin`)
+
+**Reali**: risposte dell'ATAPI DVD A DH16AFSH, fw DS2M, attraverso il bridge USB ICY BOX, con un CD-R finalizzato inserito. Le ha salvate `WriteCapabilitiesHardwareTests` il 2026-12-11 (`docs/risks.md`, R4) e le usa `Dh16afshCaptureTests`.
+
+| File | Comando | Dimensione |
+|------|---------|-----------:|
+| `dh16afsh-get-configuration-002e.bin` | `46 02 00 2E` | 16 |
+| `dh16afsh-get-configuration-all.bin` | `46 00 00 00` | 352 |
+| `dh16afsh-mode-sense-05.bin` | `5A 08 05` | 60 |
+| `dh16afsh-mode-sense-2a.bin` | `5A 08 2A` (512) | 80 |
+| `dh16afsh-read-atip.bin` | `43 … 04` | 28 |
+| `dh16afsh-read-buffer-capacity.bin` | `5C` | 12 |
+| `dh16afsh-read-disc-information.bin` | `51` | 34 |

@@ -77,3 +77,21 @@ dotnet test tests/DiscCheck.Hardware.Tests --filter "FullyQualifiedName~M6Hardwa
 ```
 
 Note: con un riferimento C1 pari a 0 la tolleranza è di 1 errore. Il Metodo_Nuovo non misura CU. Esito delle esecuzioni su hardware: **non ancora eseguito**. Registrare qui data, totali misurati e riferimenti alla prima esecuzione.
+
+## R4. Capacità di scrittura dei Drive di riferimento (v2, task 1.3)
+
+Rischio: i Drive di riferimento (D9) potrebbero non supportare la scrittura SAO, il Test_Write, la protezione dal buffer underrun o il CD-Text nel lead-in (D8). Il test diagnostico è `WriteCapabilitiesHardwareTests` (categoria `Hardware`, sola lettura). Con `DISCCHECK_HW_CAPTURE_DIR` salva le risposte grezze.
+
+| Drive | SAO | Test_Write | BUF | CD-Text (R-W in SAO) | Raw / Raw multisessione | Velocità di scrittura CD-R | Cue sheet max | Data |
+|-------|-----|-----------|-----|----------------------|-------------------------|----------------------------|--------------:|------|
+| ATAPI DVD A DH16AFSH, fw DS2M (OEM Lite-On, ICY BOX) | sì | sì | sì | sì | sì / sì | 32x, 24x, 16x | 3.328 byte | 2026-12-11 |
+| Lite-On iHAS124 | **non verificato** | | | | | | | |
+
+Note sulla cattura del DH16AFSH:
+- Il disco inserito era un CD-R finalizzato: stato del disco "completo", feature 0x002E non corrente per quel supporto, lead-out ATIP 79:59:73 e Media_ID 97:34:23. Quel codice è escluso dall'ATIP_Table perché manca una conferma pubblica, quindi il produttore risulta sconosciuto.
+- READ TRACK INFORMATION sulla traccia invisibile (0xFF) restituisce 05/30/06 (CANNOT WRITE MEDIUM - INCOMPATIBLE FORMAT), come previsto su un disco finalizzato.
+- La pagina 0x05 ha come valore corrente Packet con BUFE attivo: la sessione di scrittura (B2) dovrà impostare il SAO con MODE SELECT.
+- Buffer del Drive: 256 KiB, secondo READ BUFFER CAPACITY.
+- Le risposte sono nelle fixture `tests/Fixtures/dh16afsh-*.bin`, coperte da `Dh16afshCaptureTests`.
+
+Da fare: ripetere la cattura sull'iHAS124, possibilmente con un CD-R vuoto inserito (stato del supporto, capacità e Media_ID). Se l'iHAS124 non è disponibile, rivedere D9 usando il DH16AFSH anche per la scrittura.
