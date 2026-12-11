@@ -17,3 +17,18 @@ File `.bin`: payload di dati (senza CDB) restituiti da `FakeScsiTransport.WhenFi
 | `liteon-old-end.bin` | `DF A3 01` | 256 | zeri |
 
 Il SEEK e il SET CD SPEED non trasferiscono dati e non hanno fixture.
+
+## Fixture di scrittura (v2, B1)
+
+**Sintetiche: non catturate da hardware.** Costruite a mano dalle tabelle MMC-6 (feature 0x002E, READ DISC INFORMATION, READ TRACK INFORMATION, READ BUFFER CAPACITY, pagine 0x05 e 0x2A, ATIP). Le catture reali del task 1.3 (`WriteCapabilitiesHardwareTests` con `DISCCHECK_HW_CAPTURE_DIR`) le affiancheranno. Le varianti troncate sono ricavate nei test tagliando questi file.
+
+| File | Comando | Dimensione | Contenuto |
+|------|---------|-----------:|-----------|
+| `get-configuration-cd-mastering.bin` | `46 02 00 2E` | 16 | header + feature 0x002E corrente: BUF, SAO, Test_Write, CD-RW, R-W (byte 4 = 0x67), cue sheet massimo 4.096 byte |
+| `read-disc-information-blank.bin` | `51` | 34 | CD-R vuoto: stato 0, lead-in 97:26:66, ultimo lead-out possibile 79:59:74 |
+| `read-disc-information-complete-rw.bin` | `51` | 34 | CD-RW completo (erasable, stato 2), 9 tracce, lead-out FF:FF:FF |
+| `read-track-information.bin` | `52 01 … FF` | 36 | traccia 1 vuota, NWA valido = 0, 359.849 blocchi liberi |
+| `read-buffer-capacity.bin` | `5C` | 12 | buffer 2 MiB, liberi 0x1F0000 byte |
+| `mode-sense-05.bin` | `5A 08 05` | 60 | header 8 + pagina 0x05 (lunghezza 0x32): BUFE, Write_Type SAO, traccia audio |
+| `mode-sense-2a-write.bin` | `5A 08 2A` (512) | 56 | pagina 0x2A con scrittura CD-R/CD-RW/test e 4 descrittori di velocità (8.467, 5.645, 4.234, 2.822 kB/s) |
+| `read-atip-blank-cdr.bin` | `43 … 04` | 28 | ATIP di CD-R 80 minuti: lead-in 97:26:66, lead-out 79:59:74, disc type CD-R |

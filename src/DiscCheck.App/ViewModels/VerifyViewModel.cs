@@ -76,11 +76,13 @@ public sealed partial class VerifyViewModel : ObservableObject
     private int? _offset;
     private int _registeredVersion;
     private PendingSave? _pendingSave;
+    private readonly DriveOperationGate? _driveGate;
 
     public VerifyViewModel(DriveViewModel drives, DiscViewModel disc, Verifier verifier, OffsetService offsets,
                            OffsetAutoDetector offsetDetector, CacheDetectorRunner cache, StartupInfo startup,
-                           IArchive? archive = null, SettingsStore? settings = null)
+                           IArchive? archive = null, SettingsStore? settings = null, DriveOperationGate? gate = null)
     {
+        _driveGate = gate;
         _drives = drives;
         _disc = disc;
         _verifier = verifier;
@@ -490,6 +492,13 @@ public sealed partial class VerifyViewModel : ObservableObject
             return;
 
         ResetRun();
+        IDisposable? lease = null;
+        if (_driveGate is not null && (lease = _driveGate.TryAcquire(info.Letter, "Verifica")) is null)
+        {
+            ErrorMessage = _driveGate.BusyMessage(info.Letter);
+            return;
+        }
+
         State = VerifyState.Running;
         StatusText = StatusRunning;
         RefreshAvailability();
@@ -516,6 +525,7 @@ public sealed partial class VerifyViewModel : ObservableObject
         }
         finally
         {
+            lease?.Dispose();
             _cts?.Dispose();
             _cts = null;
             State = VerifyState.Idle;

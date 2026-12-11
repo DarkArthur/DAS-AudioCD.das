@@ -222,7 +222,7 @@ I property test usano FsCheck.Xunit con almeno 100 iterazioni e il commento `// 
 **Validates: Requirements 4.4, 4.6**
 
 ### Property 3: Allineamento al frame
-*Per ogni* traccia con primo campione in posizione p del flusso continuo, `StartLba = p / 588` (divisione intera) e `AlignmentShiftSamples = p mod 588`.
+*Per ogni* traccia con INDEX 01 in posizione p del flusso continuo (posizione 0 = LBA -150), `StartLba = p / 588 - 150` (divisione intera) e `AlignmentShiftSamples = p mod 588`.
 **Validates: Requirements 4.5**
 
 ### Property 4: Round-trip Cue_Sheet → TOC

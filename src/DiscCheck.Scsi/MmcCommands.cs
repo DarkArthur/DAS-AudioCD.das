@@ -9,7 +9,7 @@ namespace DiscCheck.Scsi;
 /// Minimum response lengths: INQUIRY 36; MODE SENSE(10) 0x2A 24; sense 14; READ TOC/PMA/ATIP 4;
 /// GET CONFIGURATION 8; READ CD count x bytes-per-sector; SET CD SPEED, TEST UNIT READY, START STOP UNIT: no data.
 /// </summary>
-public static class MmcCommands
+public static partial class MmcCommands
 {
     public const int KBpsPer1x = 176;
 

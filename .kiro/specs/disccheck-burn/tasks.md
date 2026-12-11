@@ -14,30 +14,30 @@ Regole trasversali:
 ## Tasks
 
 - [ ] 1. B1: Capacità, progetto e validazione (nessuna scrittura)
-  - [ ] 1.1 Creare `src/DiscCheck.Burn` (→ Core, Scsi), referenziato dall'App, e aggiornare `CLAUDE.md` (struttura e regole)
+  - [x] 1.1 Creare `src/DiscCheck.Burn` (→ Core, Scsi), referenziato dall'App, e aggiornare `CLAUDE.md` (struttura e regole)
     - _Requirements: 2.1, 2.2, 2.5_
-  - [ ] 1.2 Comandi di sola lettura per la scrittura in `MmcCommands`: parser della feature 0x002E su `GetConfiguration`, `ReadDiscInformation`, `ReadTrackInformation`, `ReadBufferCapacity`, parser della pagina 0x05 su `ModeSense10Raw`, con fixture e test di risposta troncata
+  - [x] 1.2 Comandi di sola lettura per la scrittura in `MmcCommands`: parser della feature 0x002E su `GetConfiguration`, `ReadDiscInformation`, `ReadTrackInformation`, `ReadBufferCapacity`, parser della pagina 0x05 su `ModeSense10Raw`, con fixture e test di risposta troncata
     - _Requirements: 3.1, 3.3, 6.1, 6.3_
   - [ ] 1.3 Catturare le fixture reali da iHAS124 e DH16AFSH (test hardware diagnostico, come `ReadCdProbeHardwareTests`) e registrare in `docs/risks.md` le capacità SAO, Test_Write, BUF e CD-Text di entrambi
     - Se nessuno dei due supporta il CD-Text in SAO, riaprire D8 prima di B5
     - _Requirements: 3.1, 17.3, 18.2_
-  - [ ] 1.4 `WriteCapabilitiesProbe` in Burn e relativi test con Fake_Transport
+  - [x] 1.4 `WriteCapabilitiesProbe` in Burn e relativi test con Fake_Transport
     - _Requirements: 3.1-3.5_
-  - [ ] 1.5 Modello `BurnProject`, `IsrcCode`, `MediaCatalogNumber`, `BurnProjectSerializer` (JSON versionato, SHA-256)
+  - [x] 1.5 Modello `BurnProject`, `IsrcCode`, `MediaCatalogNumber`, `BurnProjectSerializer` (JSON versionato, SHA-256)
     - _Requirements: 4.2, 4.3, 4.7_
-  - [ ] 1.6 Property test: Property 8 (ISRC/MCN), Property 13 (round-trip del progetto)
+  - [x] 1.6 Property test: Property 8 (ISRC/MCN), Property 13 (round-trip del progetto)
     - _Requirements: 4.7, 5.2_
-  - [ ] 1.7 `CueImporter` e creazione da cartella (ordine alfabetico, lettori FLAC/WAV della v1)
+  - [x] 1.7 `CueImporter` e creazione da cartella (ordine alfabetico, lettori FLAC/WAV della v1)
     - _Requirements: 4.1_
-  - [ ] 1.8 `TrackLayoutPlanner`: flusso continuo, allineamento al frame, silenzio di coda, pregap, indici, HTOA
+  - [x] 1.8 `TrackLayoutPlanner`: flusso continuo, allineamento al frame, silenzio di coda, pregap, indici, HTOA
     - _Requirements: 4.4, 4.5, 4.6, 7.4_
-  - [ ] 1.9 Property test: Property 2 (conservazione dell'audio), Property 3 (allineamento)
+  - [x] 1.9 Property test: Property 2 (conservazione dell'audio), Property 3 (allineamento)
     - _Requirements: 4.4-4.6_
-  - [ ] 1.10 `RedBookValidator` con le regole RB-* del design
+  - [x] 1.10 `RedBookValidator` con le regole RB-* del design
     - _Requirements: 5.1-5.5_
-  - [ ] 1.11 Property test: Property 1 (layout valido rispetta il Red Book)
+  - [x] 1.11 Property test: Property 1 (layout valido rispetta il Red Book)
     - _Requirements: 5.6_
-  - [ ] 1.12 Vista Masterizza (dietro `burnPreview`): selezione Drive con capacità e stato del supporto, editor del progetto, esiti della validazione; comando di masterizzazione non disponibile; `DriveOperationGate` condiviso con Scansione e Verifica
+  - [x] 1.12 Vista Masterizza (dietro `burnPreview`): selezione Drive con capacità e stato del supporto, editor del progetto, esiti della validazione; comando di masterizzazione non disponibile; `DriveOperationGate` condiviso con Scansione e Verifica
     - _Requirements: 1.6, 3.2, 3.4, 3.5, 5.4, 13.2, 15.1, 15.2_
   - [ ] 1.13 Checkpoint B1: condizioni del Requirement 19.1; `dotnet test --filter "Category!=Hardware&Category!=Performance"` con 0 falliti; test hardware di 1.3 superati su entrambi i Drive
 

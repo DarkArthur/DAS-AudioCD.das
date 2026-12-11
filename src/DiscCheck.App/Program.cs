@@ -2,6 +2,7 @@ using Avalonia;
 using DiscCheck.App.Startup;
 using DiscCheck.App.ViewModels;
 using DiscCheck.App.Views;
+using DiscCheck.Burn;
 using DiscCheck.Codecs.Flake;
 using DiscCheck.Core;
 using DiscCheck.Data;
@@ -112,8 +113,11 @@ public static class Program
                     services.AddSingleton(sp => new C2ReliabilityViewModel(
                         sp.GetRequiredService<DriveViewModel>(), sp.GetRequiredService<DiscViewModel>(),
                         sp.GetRequiredService<C2ReliabilityTestRunner>(), startup.ScansEnabled));
+                    services.AddSingleton<DriveOperationGate>();
                     services.AddSingleton<ScanViewModel>();
                     services.AddSingleton<VerifyViewModel>();
+                    services.AddSingleton(sp => new SourceProbe(sp.GetRequiredService<IFlacDecoder>()));
+                    services.AddSingleton<BurnViewModel>();
                     services.AddSingleton<HistoryViewModel>();
                     services.AddSingleton<ComparisonViewModel>();
                     services.AddSingleton(sp => new DegradationViewModel(

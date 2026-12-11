@@ -54,6 +54,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private LiteOnMethod _liteOnMethod;
     [ObservableProperty] private string _databasePath = string.Empty;
     [ObservableProperty] private bool _debugMode;
+    [ObservableProperty] private bool _burnPreview;
     [ObservableProperty] private SettingsTheme _theme;
     [ObservableProperty] private string _rereadAttemptsText = string.Empty;
     [ObservableProperty] private string _scsiTimeoutText = string.Empty;
@@ -77,6 +78,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         LiteOnMethod = s.LiteOnMethod;
         DatabasePath = s.DatabasePath;
         DebugMode = s.DebugMode;
+        BurnPreview = s.BurnPreview;
         Theme = s.Theme;
         RereadAttemptsText = s.RereadAttempts.ToString(CultureInfo.CurrentCulture);
         ScsiTimeoutText = s.ScsiTimeoutSeconds.ToString(CultureInfo.CurrentCulture);
@@ -196,6 +198,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             LiteOnMethod = LiteOnMethod,
             DatabasePath = DatabasePath?.Trim() ?? string.Empty,
             DebugMode = DebugMode,
+            BurnPreview = BurnPreview,
             Theme = Theme,
             RereadAttempts = rereads,
             ScsiTimeoutSeconds = timeout,

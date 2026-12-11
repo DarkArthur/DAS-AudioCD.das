@@ -19,7 +19,7 @@ public sealed record ModePage2AData(
 }
 
 /// <summary>Pure parsers (byte[] to value, no I/O).</summary>
-public static class MmcParsers
+public static partial class MmcParsers
 {
     /// <summary>Minimum INQUIRY response length.</summary>
     public const int InquiryMinLength = 36;

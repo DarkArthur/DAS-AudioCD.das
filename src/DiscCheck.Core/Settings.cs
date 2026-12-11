@@ -26,6 +26,9 @@ public sealed record Settings
     public const string DefaultUpdateSource = "https://github.com/DarkArthur/DAS-AudioCD.das/releases/latest/download/version.json";
 
     public string UpdateSource { get; init; } = DefaultUpdateSource;
+
+    /// <summary>Shows the Masterizza view while burning is in development (v2 design decision 9). Default false.</summary>
+    public bool BurnPreview { get; init; }
 }
 
 /// <summary>A violated constraint: the offending field and the constraint (Requirement 22.9).</summary>
@@ -116,11 +119,11 @@ public static class SettingsJson
     private sealed record ThresholdsDto(double C1MeanWarn, double C1MaxWarn, double C1MaxKo);
 
     private sealed record Dto(ThresholdsDto Thresholds, int DefaultSpeedX, LiteOnMethod LiteOnMethod, string DatabasePath,
-                              bool DebugMode, SettingsTheme Theme, int RereadAttempts, int ScsiTimeoutSeconds, int RecheckYears, string? UpdateSource = null);
+                              bool DebugMode, SettingsTheme Theme, int RereadAttempts, int ScsiTimeoutSeconds, int RecheckYears, string? UpdateSource = null, bool? BurnPreview = null);
 
     private static Dto ToDto(Settings s) => new(
         new ThresholdsDto(s.Thresholds.C1MeanWarn, s.Thresholds.C1MaxWarn, s.Thresholds.C1MaxKo),
-        s.DefaultSpeedX, s.LiteOnMethod, s.DatabasePath, s.DebugMode, s.Theme, s.RereadAttempts, s.ScsiTimeoutSeconds, s.RecheckYears, s.UpdateSource);
+        s.DefaultSpeedX, s.LiteOnMethod, s.DatabasePath, s.DebugMode, s.Theme, s.RereadAttempts, s.ScsiTimeoutSeconds, s.RecheckYears, s.UpdateSource, s.BurnPreview);
 
     private static Settings FromDto(Dto d) => new()
     {
@@ -134,6 +137,7 @@ public static class SettingsJson
         ScsiTimeoutSeconds = d.ScsiTimeoutSeconds,
         RecheckYears = d.RecheckYears,
         UpdateSource = d.UpdateSource ?? string.Empty,
+        BurnPreview = d.BurnPreview ?? false,
     };
 
     /// <summary>
@@ -176,6 +180,7 @@ public static class SettingsJson
             ScsiTimeoutSeconds = Int(root, "scsiTimeoutSeconds", def.ScsiTimeoutSeconds, 1, 300, "Il timeout SCSI deve essere un intero tra 1 e 300 secondi.", errors),
             RecheckYears = Int(root, "recheckYears", def.RecheckYears, 5, 10, "L'intervallo di ricontrollo deve essere un intero tra 5 e 10 anni.", errors),
             UpdateSource = UpdateSource(root, def.UpdateSource, errors),
+            BurnPreview = Bool(root, "burnPreview", def.BurnPreview, errors),
         };
         return (result, errors);
     }

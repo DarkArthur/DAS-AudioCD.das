@@ -89,6 +89,22 @@ public sealed class SettingsTests : IDisposable
     }
 
     [Fact]
+    public void BurnPreview_is_off_when_missing_and_reported_when_invalid()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(FilePath, "{\"defaultSpeedX\": 8}");
+        Assert.False(new SettingsStore(FilePath).Load().Settings.BurnPreview);
+
+        File.WriteAllText(FilePath, "{\"burnPreview\": true}");
+        Assert.True(new SettingsStore(FilePath).Load().Settings.BurnPreview);
+
+        File.WriteAllText(FilePath, "{\"burnPreview\": \"si\"}");
+        var r = new SettingsStore(FilePath).Load();
+        Assert.False(r.Settings.BurnPreview);
+        Assert.Contains(r.Errors, e => e.Field == "burnPreview");
+    }
+
+    [Fact]
     public void Valid_file_is_loaded()
     {
         var s = new Settings { DefaultSpeedX = 24, LiteOnMethod = LiteOnMethod.Old, Theme = SettingsTheme.Dark };

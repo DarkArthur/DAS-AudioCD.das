@@ -1,0 +1,120 @@
+using System.Security.Cryptography;
+using DiscCheck.Core;
+using DiscCheck.Core.Burning;
+
+namespace DiscCheck.Burn;
+
+/// <summary>
+/// Reads Sorgente files for a <see cref="BurnProject"/>: format, length and SHA-256 (v2 Requirements 2 and 4.7).
+/// FLAC goes through <see cref="IFlacDecoder"/>, WAV through <see cref="WavReader"/>, as in the v1 verification.
+/// </summary>
+public sealed class SourceProbe(IFlacDecoder flac)
+{
+    public static readonly IReadOnlyList<string> AudioExtensions = [".flac", ".wav"];
+
+    /// <summary>Length and format of <paramref name="path"/>; a file that cannot be used yields <see cref="SourceInfo.Error"/>.</summary>
+    public SourceInfo Inspect(string path)
+    {
+        try
+        {
+            if (!File.Exists(path))
+                throw new SourceFileException(path, SourceFileFailure.Unreadable, "file inesistente");
+
+            using PcmStream stream = Path.GetExtension(path).ToLowerInvariant() switch
+            {
+                ".flac" => flac.Decode(path),
+                ".wav" => WavReader.Open(path),
+                _ => throw new SourceFileException(path, SourceFileFailure.UnsupportedFormat, "estensione non supportata"),
+            };
+            return new SourceInfo(path, stream.TotalFrames, stream.Format);
+        }
+        catch (SourceFileException e)
+        {
+            return new SourceInfo(path, 0, null, e.Message);
+        }
+    }
+
+    /// <summary>Inspects every distinct file of <paramref name="project"/>.</summary>
+    public IReadOnlyDictionary<string, SourceInfo> InspectAll(BurnProject project)
+    {
+        var result = new Dictionary<string, SourceInfo>(StringComparer.OrdinalIgnoreCase);
+        foreach (var source in project.SourceFiles())
+            result[source.Path] = Inspect(source.Path);
+        return result;
+    }
+
+    /// <summary>SHA-256 of the file bytes, lowercase hex.</summary>
+    public static string Sha256(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.SequentialScan);
+        return Convert.ToHexStringLower(SHA256.HashData(stream));
+    }
+
+    /// <summary>The project with the SHA-256 of every Sorgente file recorded.</summary>
+    public static BurnProject WithHashes(BurnProject project)
+    {
+        var hashes = project.SourceFiles()
+            .Where(s => File.Exists(s.Path))
+            .ToDictionary(s => s.Path, s => Sha256(s.Path), StringComparer.OrdinalIgnoreCase);
+        return project with
+        {
+            Tracks = project.Tracks.Select(t => t with
+            {
+                Segments = t.Segments.Select(s => s with
+                {
+                    Source = s.Source with { Sha256 = hashes.TryGetValue(s.Source.Path, out var h) ? h : s.Source.Sha256 },
+                }).ToList(),
+            }).ToList(),
+        };
+    }
+
+    /// <summary>Files whose content no longer matches the SHA-256 recorded in the project, or that are missing (v2 Requirement 4.7).</summary>
+    public static IReadOnlyList<string> ChangedFiles(BurnProject project) =>
+        project.SourceFiles()
+            .Where(s => s.Sha256 is not null && (!File.Exists(s.Path) || !string.Equals(Sha256(s.Path), s.Sha256, StringComparison.OrdinalIgnoreCase)))
+            .Select(s => s.Path)
+            .ToList();
+}
+
+/// <summary>Creates a <see cref="BurnProject"/> from a folder of FLAC/WAV files or from a CUE sheet (v2 Requirement 2).</summary>
+public sealed class ProjectImporter(SourceProbe probe)
+{
+    /// <summary>
+    /// One track per file, in ascending alphabetical order of the file names (as the v1 verification); 2 seconds of
+    /// silence before track 1, no pause between the others.
+    /// </summary>
+    public BurnProject FromFolder(string folder)
+    {
+        var files = Directory.EnumerateFiles(folder)
+            .Where(f => SourceProbe.AudioExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
+            .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(f => f, StringComparer.Ordinal)
+            .ToList();
+
+        var project = new BurnProject
+        {
+            Name = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)),
+            Tracks = files.Select((f, i) => new TrackSpec
+            {
+                Segments = [new SourceSegment(new SourceRef(f, null))],
+                SilencePregapFrames = i == 0 ? RedBook.Track1PregapFrames : 0,
+                Text = new CdTextFields(Title: Path.GetFileNameWithoutExtension(f)),
+            }).ToList(),
+        };
+        return SourceProbe.WithHashes(project);
+    }
+
+    /// <exception cref="CueSheetException">The CUE sheet is malformed or references a file that cannot be read.</exception>
+    public BurnProject FromCue(string cuePath)
+    {
+        var folder = Path.GetDirectoryName(Path.GetFullPath(cuePath)) ?? string.Empty;
+        var document = CueSheet.Parse(CueSheet.Decode(File.ReadAllBytes(cuePath)));
+        var project = CueSheet.ToProject(document, name => Path.GetFullPath(Path.Combine(folder, name)), path =>
+        {
+            var info = probe.Inspect(path);
+            return info.Error is null ? info.Samples : throw new CueSheetException(info.Error);
+        });
+        if (string.IsNullOrEmpty(project.Name)) project = project with { Name = Path.GetFileNameWithoutExtension(cuePath) };
+        return SourceProbe.WithHashes(project);
+    }
+}

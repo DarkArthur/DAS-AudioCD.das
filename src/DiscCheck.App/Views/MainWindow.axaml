@@ -94,6 +94,9 @@
       <TabItem Header="Verifica">
         <views:VerifyView DataContext="{Binding Verify}" />
       </TabItem>
+      <TabItem Header="Masterizza" IsVisible="{Binding ShowBurn}">
+        <views:BurnView DataContext="{Binding Burn}" />
+      </TabItem>
       <TabItem Header="Storico">
         <views:HistoryView DataContext="{Binding History}" />
       </TabItem>
