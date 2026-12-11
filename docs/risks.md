@@ -85,7 +85,7 @@ Rischio: i Drive di riferimento (D9) potrebbero non supportare la scrittura SAO,
 | Drive | SAO | Test_Write | BUF | CD-Text (R-W in SAO) | Raw / Raw multisessione | Velocità di scrittura CD-R | Cue sheet max | Data |
 |-------|-----|-----------|-----|----------------------|-------------------------|----------------------------|--------------:|------|
 | ATAPI DVD A DH16AFSH, fw DS2M (OEM Lite-On, ICY BOX) | sì | sì | sì | sì | sì / sì | 32x, 24x, 16x | 3.328 byte | 2026-12-11 |
-| Lite-On iHAS124 | **non verificato** | | | | | | | |
+| Lite-On iHAS124 | non disponibile (D9 rivista) | | | | | | | |
 
 Note sulla cattura del DH16AFSH:
 - Il disco inserito era un CD-R finalizzato: stato del disco "completo", feature 0x002E non corrente per quel supporto, lead-out ATIP 79:59:73 e Media_ID 97:34:23. Quel codice è escluso dall'ATIP_Table perché manca una conferma pubblica, quindi il produttore risulta sconosciuto.
@@ -98,4 +98,4 @@ Note sulla cattura del DH16AFSH:
   - Ultimo lead-out possibile 79:59:73, cioè LBA 359.848. READ TRACK INFORMATION riporta NWA 0 e 359.846 blocchi liberi, 2 in meno della posizione del lead-out. In SAO la capacità va controllata sul lead-out ATIP.
   - Media_ID 97:34:23, lo stesso del disco finalizzato: probabilmente stessa marca di supporti.
 
-Da fare: ripetere la cattura sull'iHAS124 con un CD-R vuoto. Al 2026-12-11 l'unico Drive collegato è il DH16AFSH; se l'iHAS124 non è disponibile, rivedere D9 usando il DH16AFSH anche per la scrittura.
+Esito: il DH16AFSH è il Drive di scrittura (D9 rivista il 2026-12-11) e l'iHAS124 non è disponibile. Rischio residuo: la verifica avviene sullo stesso Drive che ha scritto.

@@ -294,7 +294,7 @@ I property test usano FsCheck.Xunit con almeno 100 iterazioni e il commento `// 
 
 - **Property test** (Core): Property 1-15, in `DiscCheck.Core.Tests` (DDP e repository nei rispettivi progetti di test).
 - **Test a esempi con Fake_Transport** (`DiscCheck.Scsi.Tests`): ogni comando nuovo con fixture e risposta troncata; `BurnSession` passo per passo: ordine dei comandi, contenuto di MODE SELECT e SEND CUE SHEET, LBA e dimensioni dei WRITE, retry su 02/04/08, ogni errore in ogni passo, rilascio in `finally`, annullamento.
-- **Fixture reali**: risposte di GET CONFIGURATION, pagina 0x05, READ DISC INFORMATION e READ BUFFER CAPACITY catturate dall'iHAS124 e dal DH16AFSH in B1 (stessa procedura della v1).
+- **Fixture reali**: risposte di GET CONFIGURATION, pagina 0x05, READ DISC INFORMATION e READ BUFFER CAPACITY catturate dal DH16AFSH in B1 (stessa procedura della v1, `dh16afsh-*.bin`).
 - **Test hardware** (`Category=Hardware`): B1 lettura delle capacità; B2 Test_Write completo con supporto ancora vuoto al termine; B3-B5 scrittura reale solo con `DISCCHECK_HW_BURN=1` (Req. 17.4) e `DISCCHECK_HW_BURN_DRIVE`/`DISCCHECK_HW_VERIFY_DRIVE` per i due Drive di D9.
 - **Test di prestazione** (`Category=Performance`): costruzione della Disc_Image di 80 minuti e throughput della pipeline sopra 16x su disco locale.
 - **Non regressione della v1**: tutti i test esistenti restano invariati (Req. 1.3).
