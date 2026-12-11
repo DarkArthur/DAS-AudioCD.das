@@ -69,7 +69,10 @@ public sealed class ScannerSelector
     {
         try
         {
-            var task = Task.Run(() => scanner.Probe(drive));
+            // Dedicated thread: probes do blocking SCSI I/O and a timed-out one stays blocked. On the thread pool a busy
+            // machine could delay the start of the next probe past the timeout, rejecting a scanner that answers at once.
+            var task = Task.Factory.StartNew(() => scanner.Probe(drive), CancellationToken.None,
+                TaskCreationOptions.LongRunning, TaskScheduler.Default);
             if (!task.Wait(_timeout))
             {
                 _log($"Probe of scanner '{scanner.Name}' timed out after {_timeout.TotalSeconds:0.#} s.");
