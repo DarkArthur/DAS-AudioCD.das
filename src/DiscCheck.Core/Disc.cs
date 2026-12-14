@@ -9,6 +9,8 @@ public enum DiscStatus
     NotReady,
     /// <summary>A CD is present but has no audio track.</summary>
     NotAudio,
+    /// <summary>A blank CD-R or CD-RW: nothing to read yet; ATIP may be available.</summary>
+    Blank,
     /// <summary>DVD or BD: unsupported in v1 (Requirement 24.7).</summary>
     UnsupportedMedium,
     /// <summary>Command or parsing failure; <see cref="DiscReadResult.Message"/> carries the cause.</summary>
