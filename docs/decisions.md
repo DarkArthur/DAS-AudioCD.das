@@ -14,6 +14,7 @@ Per le decisioni `aperta`, opzione scelta, data e motivazione sono `—` fino al
 | D7 | Implementazione del layer di scrittura | risolta (a, 2026-12-11) | Nessuno (era bloccante per B2, v2 Req. 6, 18.3) |
 | D8 | Metodo di scrittura del CD-Text | risolta (a, 2026-12-11) | Nessuno (era bloccante per B5, v2 Req. 8.4); da riaprire se B1 mostra che il Drive di riferimento non lo supporta |
 | D9 | Drive di riferimento per la masterizzazione | risolta (c, 2026-12-11) | Nessuno (era bloccante per B2, v2 Req. 19.2) |
+| D10 | Implementazione della conversione della Sorgente | risolta (a, 2026-12-14) | Nessuno (era bloccante per B7, v2 Req. 21) |
 
 ## D1 - Decoder FLAC
 
@@ -118,3 +119,15 @@ Per le decisioni `aperta`, opzione scelta, data e motivazione sono `—` fino al
 - **Motivo della revisione**: il masterizzatore in uso è il DH16AFSH su K:, mentre l'iHAS124 non è disponibile. Le capacità lette in B1 (`docs/risks.md`, R4) coprono tutto ciò che serve: SAO con R-W, Test_Write, BUF, scrittura a 32x/24x/16x. La verifica avviene sullo stesso Drive che ha scritto ed è meno rigorosa di una verifica incrociata (un Drive tende a leggere bene i propri dischi). Se un secondo Drive diventa disponibile, la verifica incrociata resta un'opzione. La scansione di qualità usa lo scanner disponibile sul DH16AFSH: oggi StandardC2Scanner, cioè solo C2. C1 e CU richiedono i comandi vendor Lite-On (R1).
 - **Motivazione originale (c)**: la verifica su un Drive diverso da quello che ha scritto è la prassi più rigorosa (un Drive tende a leggere bene i propri dischi), e l'iHAS124 è l'unico dei due con misura di C1 e CU tramite comandi vendor. I test hardware di scrittura (B2-B5) usano l'iHAS124; quelli di verifica incrociata usano il DH16AFSH.
 - **Note**: bloccante per la milestone B2. Il DH16AFSH ha già richiesto un adattamento in lettura (fallback READ CD 0x12 → 0x14, v1.3.2); i bridge USB limitano ogni comando a 64 KiB (v2 Req. 6.2).
+
+## D10 - Implementazione della conversione della Sorgente
+
+- **Opzioni** (v2 Req. 21):
+  - (a) Implementazione originale in C# nel Core (ricampionatore polifase con filtro FIR a fase lineare, dither TPDF), funzioni pure senza dipendenze
+  - (b) libsoxr (LGPL-2.1-or-later) tramite P/Invoke, con la DLL nativa distribuita accanto all'app, come per `CUETools.Codecs.FLAKE` (D1)
+  - (c) Resampler di Windows Media Foundation
+- **Stato**: risolta
+- **Opzione scelta**: (a) Implementazione originale in C# nel Core
+- **Data di risoluzione**: 2026-12-14
+- **Motivazione**: è l'unica opzione che mantiene la conversione come funzione pura del Core (Req. 2.3, 21.10), deterministica tra macchine e versioni di Windows e coperta da property test, al costo di dimostrare le soglie del Req. 21.4 con test sulla risposta del filtro. (b) ha qualità di riferimento, ma aggiunge una DLL nativa x64 da compilare o procurare, la conformità LGPL e un confine non puro. (c) dipende dalla versione di Windows, non garantisce un'uscita identica bit per bit e non documenta le caratteristiche del filtro.
+- **Note**: era bloccante per la milestone B7. Il filtro e le sue soglie (Req. 21.4) si verificano sulla risposta calcolata con test a esempi; se un test non raggiunge le soglie con un numero di coefficienti compatibile con i tempi di conversione, la decisione va riaperta valutando (b).

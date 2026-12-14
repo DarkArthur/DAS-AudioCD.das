@@ -74,9 +74,13 @@ Regole trasversali:
     - _Requirements: 12.1, 12.2, 12.4_
   - [ ] 3.5 Test hardware con `DISCCHECK_HW_BURN=1`: scrittura reale sul DH16AFSH di un progetto senza ISRC/MCN/CD-Text, TOC letta uguale alla prevista, verifica identica sullo stesso Drive (o su un secondo Drive, se disponibile)
     - _Requirements: 7.5, 17.4, 19.3_
-  - [ ] 3.6 Rendere visibile la vista Masterizza nelle release (rimuovere il vincolo `burnPreview`) e chiudere B3 con un commit che porta `Release-As: 2.0.0`
+  - [ ] 3.6 `BurnProjectEditing` (Insert, Remove, Move, pausa della nuova traccia 1) nel Core e Property 16
+    - _Requirements: 20.4, 20.5, 20.6_
+  - [ ] 3.7 Vista Masterizza: "Nuovo progetto vuoto", "Aggiungi file…" (selezione multipla e trascinamento), "Rimuovi", "Su"/"Giù" e trascinamento delle righe; lettura e SHA-256 in background; conferma per modifiche non salvate; modifiche disabilitate durante il Burn_Job
+    - _Requirements: 4.1, 20.1-20.3, 20.7, 20.8_
+  - [ ] 3.8 Rendere visibile la vista Masterizza nelle release (rimuovere il vincolo `burnPreview`) e chiudere B3 con un commit che porta `Release-As: 2.0.0`
     - _Requirements: 1.5, 19.8_
-  - [ ] 3.7 Checkpoint B3: condizioni del Requirement 19.3
+  - [ ] 3.9 Checkpoint B3: condizioni del Requirement 19.3
 
 - [ ] 4. B4: Write_Offset, codici e indici
   - [ ] 4.1 `WriteOffset.Apply` nella Disc_Image e Property 9; colonna `drives.write_offset`
@@ -102,3 +106,22 @@ Regole trasversali:
   - [ ] 6.3 `SpeedAdvisor` e indicazione nella vista Masterizza
     - _Requirements: 12.5_
   - [ ] 6.4 Checkpoint B6: condizioni del Requirement 19.6
+
+- [ ] 7. B7: Conversione esplicita della Sorgente _(aggiunta il 2026-12-14; richiede solo B3, Requirement 19.7)_
+  - [ ] 7.1 Risolvere la decisione D10 in `docs/decisions.md`
+    - _Requirements: 18.2, 21_
+  - [ ] 7.2 `ConversionPlan` e messaggio di RB-FMT con la conversione disponibile
+    - _Requirements: 5.2, 21.1, 21.2_
+  - [ ] 7.3 `SampleRateConverter` (polifase a blocchi), test sulla risposta del filtro (banda passante, attenuazione, ritardo nullo) e Property 18
+    - _Requirements: 21.4, 21.11_
+  - [ ] 7.4 `TpdfDither`, `ChannelMapper`, conteggio dei campioni limitati e Property 17
+    - _Requirements: 21.5-21.7, 21.10_
+  - [ ] 7.5 Estensione della lettura della Sorgente a 8/24/32 bit interi e 32 bit float (WAV) e a 32-192 kHz, senza cambiare il comportamento della verifica della v1
+    - _Requirements: 1.3, 21.1_
+  - [ ] 7.6 `SourceConverter` in Burn (file temporaneo, rinomina a conversione riuscita, spazio libero, annullamento) e `convertedFrom` nel file di progetto con `schemaVersion` 2; aggiornare Property 13
+    - _Requirements: 4.7, 21.3, 21.8, 21.9_
+  - [ ] 7.7 Vista Masterizza: proposta di conversione per i file con RB-FMT, riepilogo e conferma, avanzamento, avvisi sui campioni limitati; tracce convertite nel riepilogo del Burn_Job
+    - _Requirements: 21.2, 21.7, 21.8, 21.12_
+  - [ ] 7.8 Test hardware con `DISCCHECK_HW_BURN=1`: masterizzazione di un progetto con una traccia convertita da 24 bit / 96 kHz e verifica bit-perfect identica contro il file convertito
+    - _Requirements: 19.9, 21.12_
+  - [ ] 7.9 Checkpoint B7: condizioni del Requirement 19.9
