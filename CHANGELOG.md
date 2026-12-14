@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.6.1](https://github.com/DarkArthur/DAS-AudioCD.das/compare/v1.6.0...v1.6.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **burn:** cue sheet absolute time in binary, not BCD (v2 Req. 7.1) ([563c97c](https://github.com/DarkArthur/DAS-AudioCD.das/commit/563c97c7504794f4a036c1d9f49f28d6476a9e14))
+* **disc:** a blank CD-R/RW is shown as blank, not as a READ TOC error ([19c1c6e](https://github.com/DarkArthur/DAS-AudioCD.das/commit/19c1c6e2891b86090802ee9e822170eee2c66844))
+
 ## [1.6.0](https://github.com/DarkArthur/DAS-AudioCD.das/compare/v1.5.0...v1.6.0) (2026-12-14)
 
 
