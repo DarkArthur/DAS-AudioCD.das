@@ -51,7 +51,7 @@ public sealed class DiscReader : IDiscReader
 
         var tocResult = MmcCommands.ReadToc(transport, format: 0);
         if (!tocResult.TryGetValue(out var tocBytes))
-            return NotPresentOrError(tocResult.Error!, "READ TOC");
+            return BlankMedium(transport, kind, driveLetter) ?? NotPresentOrError(tocResult.Error!, "READ TOC");
 
         if (!TocParser.TryParse(tocBytes, out var toc, out var parseError))
         {
@@ -101,6 +101,27 @@ public sealed class DiscReader : IDiscReader
 
         return (time, _atip.Lookup(time!), null);
     }
+
+    /// <summary>
+    /// A blank CD-R/RW has no TOC, so READ TOC fails (typically 05/24/00): READ DISC INFORMATION tells it apart from a
+    /// real error. Returns null when the medium is not blank or the drive cannot say.
+    /// </summary>
+    private DiscReadResult? BlankMedium(IScsiTransport transport, MediumKind kind, char drive)
+    {
+        if (kind is not (MediumKind.CdR or MediumKind.CdRw or MediumKind.Unknown)) return null;
+        var info = MmcCommands.ReadDiscInformation(transport);
+        if (!info.TryGetValue(out var disc) || disc.Status != RecordingStatus.Blank) return null;
+
+        var (mediaId, manufacturer, reason) = ReadMedia(transport, kind, drive);
+        string medium = disc.Erasable || kind == MediumKind.CdRw ? "CD-RW" : "CD-R";
+        string atip = mediaId is { } id ? $" (ATIP {id}{(manufacturer is { } m ? $", {m}" : string.Empty)})" : string.Empty;
+        return new DiscReadResult(DiscStatus.Blank,
+            string.Format(BlankMessageFormat, medium, atip), MediaId: mediaId, Manufacturer: manufacturer, MediaUnavailableReason: reason);
+    }
+
+    /// <summary>{0}: CD-R or CD-RW; {1}: ATIP and manufacturer in parentheses, or empty.</summary>
+    public const string BlankMessageFormat =
+        "Il {0} nel drive è vuoto{1}: non c'è ancora nulla da leggere. Per scriverlo usa la vista Masterizza (attivala in Impostazioni).";
 
     private DiscReadResult NotPresentOrError(MmcError error, string command)
     {

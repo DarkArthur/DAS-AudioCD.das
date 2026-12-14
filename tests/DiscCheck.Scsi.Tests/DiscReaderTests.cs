@@ -156,6 +156,31 @@ public class DiscReaderTests
     }
 
     [Fact]
+    public void BlankCdR_IsReportedAsBlank_WithItsAtip_NotAsAnError()
+    {
+        // A blank disc has no TOC: the DH16AFSH answers READ TOC with 05/24/00.
+        var t = Transport(Response.Good([]), Response.Good(ConfigWithProfile(0x09)), Response.Check(0x05, 0x24, 0x00),
+            Response.Good(FakeBurner.DiscInformationWith(status: 0, erasable: false)), Response.Good(Atip()));
+
+        var r = Reader(t).Read('D');
+
+        r.Status.Should().Be(DiscStatus.Blank);
+        r.Toc.Should().BeNull();
+        r.MediaId!.ToString().Should().Be("97:26:64");
+        r.Message.Should().Be("Il CD-R nel drive è vuoto (ATIP 97:26:64, Test Maker): non c'è ancora nulla da leggere. Per scriverlo usa la vista Masterizza (attivala in Impostazioni).");
+        t.Calls.Should().Contain(c => c.Cdb[0] == 0x51);
+    }
+
+    [Fact]
+    public void TocReadFails_OnAWrittenDisc_StaysAnError()
+    {
+        var t = Transport(Response.Good([]), Response.Good(ConfigWithProfile(0x09)), Response.Check(0x05, 0x24, 0x00),
+            Response.Good(FakeBurner.DiscInformationWith(status: 2, erasable: false)));
+
+        Reader(t).Read('D').Status.Should().Be(DiscStatus.ReadError);
+    }
+
+    [Fact]
     public void TruncatedToc_ReportsParseError()
     {
         var t = Transport(Response.Good([]), Response.Good(ConfigWithProfile(0x09)),
