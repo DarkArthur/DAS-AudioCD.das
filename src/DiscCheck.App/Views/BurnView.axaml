@@ -21,6 +21,8 @@
       <!-- Drive write capabilities and medium (v2 Requirement 3) -->
       <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
         <Button Classes="secondary" Content="Leggi capacità di scrittura" Command="{Binding ReadCapabilitiesCommand}" />
+        <Button x:Name="EraseQuick" Classes="secondary" Content="Cancella CD-RW (rapida)…" IsVisible="{Binding CanEraseDisc}" />
+        <Button x:Name="EraseFull" Classes="secondary" Content="Cancella CD-RW (completa)…" IsVisible="{Binding CanEraseDisc}" />
       </StackPanel>
       <Border Classes="card" IsVisible="{Binding HasCapabilities}">
         <ItemsControl ItemsSource="{Binding CapabilityLines}">
@@ -35,11 +37,15 @@
 
       <!-- Project (v2 Requirements 2 and 4) -->
       <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
+        <Button x:Name="NewEmpty" Classes="secondary" Content="Nuovo progetto vuoto" IsEnabled="{Binding IsIdle}" />
         <Button x:Name="NewFromFolder" Classes="secondary" Content="Nuovo da cartella…" IsEnabled="{Binding IsIdle}" />
         <Button x:Name="NewFromCue" Classes="secondary" Content="Nuovo da CUE…" IsEnabled="{Binding IsIdle}" />
         <Button x:Name="OpenProject" Classes="secondary" Content="Apri progetto…" IsEnabled="{Binding IsIdle}" />
-        <Button x:Name="SaveProject" Classes="secondary" Content="Salva progetto…" IsEnabled="{Binding HasProject}" />
+        <Button x:Name="SaveProject" Classes="secondary" Content="Salva progetto…" IsEnabled="{Binding CanEdit}" />
       </StackPanel>
+      <TextBlock Classes="Body" TextWrapping="Wrap" IsVisible="{Binding !HasProject}"
+                 Text="Puoi anche trascinare qui i file FLAC/WAV per creare un progetto."
+                 Foreground="{DynamicResource Das.Brush.TextSecondary}" />
       <TextBlock Classes="Body" Text="{Binding StatusText}" TextWrapping="Wrap"
                  Foreground="{DynamicResource Das.Brush.TextSecondary}" />
 
@@ -54,8 +60,45 @@
         </StackPanel>
       </Border>
 
+      <!-- Explicit conversion of the Sorgente (v2 Requirement 21) -->
+      <Border Classes="card" IsVisible="{Binding IsConfirmingConversion}"
+              Background="{DynamicResource Das.Brush.Status.WarnSurface}"
+              BorderBrush="{DynamicResource Das.Brush.Status.Warn}">
+        <StackPanel Spacing="{DynamicResource Das.Space.2}">
+          <TextBlock Classes="Body" Text="Conferma la conversione in 16 bit / 44.100 Hz stereo" IsVisible="{Binding !IsReconversion}"
+                     FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                     Foreground="{DynamicResource Das.Brush.Text}" />
+          <TextBlock Classes="Body" Text="Ripetere la conversione dei file del progetto?" IsVisible="{Binding IsReconversion}"
+                     FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                     Foreground="{DynamicResource Das.Brush.Text}" />
+          <ItemsControl ItemsSource="{Binding ConversionLines}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <TextBlock Classes="Body" Text="{Binding}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource Das.Brush.Text}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}" IsVisible="{Binding !IsReconversion}">
+            <Button x:Name="ChooseConversionFolder" Classes="secondary" Content="Scegli cartella…" />
+            <Button x:Name="DefaultConversionFolder" Classes="secondary" Content="Cartella predefinita"
+                    IsEnabled="{Binding ConversionFolder, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
+            <Button Classes="primary" Content="Converti" Command="{Binding ConfirmConversionCommand}" />
+            <Button Classes="secondary" Content="Annulla" Command="{Binding CancelConversionCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <StackPanel Spacing="{DynamicResource Das.Space.1}" IsVisible="{Binding IsConverting}">
+        <TextBlock Classes="Body" Text="{Binding ConversionText}" FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                   Foreground="{DynamicResource Das.Brush.Text}" />
+        <ProgressBar Minimum="0" Maximum="100" Value="{Binding ConversionPercent}" Height="8" />
+        <Button Classes="secondary" Content="Annulla conversione" Command="{Binding CancelConversionCommand}" />
+      </StackPanel>
+
       <StackPanel Spacing="{DynamicResource Das.Space.2}" IsVisible="{Binding HasProject}">
-        <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
+        <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}" IsEnabled="{Binding CanEdit}">
           <TextBlock Classes="Body" Text="Titolo del disco" VerticalAlignment="Center"
                      Foreground="{DynamicResource Das.Brush.TextSecondary}" />
           <TextBox Text="{Binding ProjectName}" Width="320" />
@@ -66,9 +109,24 @@
         <TextBlock Classes="Body" Text="{Binding Summary}"
                    Foreground="{DynamicResource Das.Brush.Text}" />
 
-        <Border Classes="card">
+        <!-- Track list (v2 Requirement 20) -->
+        <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
+          <Button x:Name="AddFiles" Classes="secondary" Content="Aggiungi file…" IsEnabled="{Binding CanEdit}" />
+          <Button Classes="secondary" Content="Rimuovi" Command="{Binding RemoveSelectedTracksCommand}"
+                  ToolTip.Tip="Rimuove le tracce selezionate (Ctrl+clic o Maiusc+clic per selezionarne più di una)" />
+          <Button Classes="secondary" Content="Su" Command="{Binding MoveSelectedTrackUpCommand}" />
+          <Button Classes="secondary" Content="Giù" Command="{Binding MoveSelectedTrackDownCommand}" />
+          <Button Classes="secondary" Content="Converti…" Command="{Binding PrepareConversionCommand}"
+                  IsVisible="{Binding CanConvert}"
+                  ToolTip.Tip="Converte in 16 bit / 44.100 Hz stereo i file in alta risoluzione, a 48 kHz o mono, in nuovi file" />
+          <TextBlock Classes="Body" VerticalAlignment="Center" Margin="8,0,0,0"
+                     Text="Trascina il numero di una traccia per spostarla, o trascina qui altri file."
+                     Foreground="{DynamicResource Das.Brush.TextSecondary}" />
+        </StackPanel>
+
+        <Border Classes="card" IsEnabled="{Binding CanEdit}">
           <StackPanel Spacing="{DynamicResource Das.Space.1}">
-            <Grid ColumnDefinitions="60,280,170,130,90,*">
+            <Grid ColumnDefinitions="60,280,170,130,90,*" Margin="8,0">
               <TextBlock Classes="Body" Grid.Column="0" Text="Traccia" FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
                          Foreground="{DynamicResource Das.Brush.Text}" />
               <TextBlock Classes="Body" Grid.Column="1" Text="Titolo" FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
@@ -82,11 +140,20 @@
               <TextBlock Classes="Body" Grid.Column="5" Text="File" FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
                          Foreground="{DynamicResource Das.Brush.Text}" />
             </Grid>
-            <ItemsControl ItemsSource="{Binding Tracks}">
-              <ItemsControl.ItemTemplate>
+            <ListBox x:Name="TrackList" ItemsSource="{Binding Tracks}" SelectionMode="Multiple"
+                     DragDrop.AllowDrop="True">
+              <ListBox.Styles>
+                <Style Selector="ListBoxItem" x:DataType="vm:BurnTrackViewModel">
+                  <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+                  <Setter Property="Padding" Value="8,2" />
+                </Style>
+              </ListBox.Styles>
+              <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:BurnTrackViewModel">
-                  <Grid ColumnDefinitions="60,280,170,130,90,*" Margin="0,4,0,0">
-                    <TextBlock Classes="Body" Grid.Column="0" Text="{Binding Number}" VerticalAlignment="Center"
+                  <Grid ColumnDefinitions="60,280,170,130,90,*">
+                    <TextBlock Classes="Body TrackHandle" Grid.Column="0" Text="{Binding Number}" VerticalAlignment="Center"
+                               Cursor="SizeNorthSouth"
+                               ToolTip.Tip="Trascina per spostare la traccia"
                                Foreground="{DynamicResource Das.Brush.Text}" />
                     <TextBox Grid.Column="1" Text="{Binding Title}" Margin="0,0,8,0" />
                     <TextBox Grid.Column="2" Text="{Binding Isrc}" Watermark="CC-XXX-YY-NNNNN" Margin="0,0,8,0" />
@@ -99,8 +166,8 @@
                                Foreground="{DynamicResource Das.Brush.TextSecondary}" />
                   </Grid>
                 </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+              </ListBox.ItemTemplate>
+            </ListBox>
           </StackPanel>
         </Border>
 
@@ -126,20 +193,21 @@
           </ItemsControl>
         </Border>
 
-        <!-- Burn_Job (v2 Requirements 9 and 10): Test_Write only until milestone B3 -->
+        <!-- Burn_Job (v2 Requirements 9 and 10) -->
         <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
           <TextBlock Classes="Body" Text="Velocità di scrittura" VerticalAlignment="Center"
                      Foreground="{DynamicResource Das.Brush.TextSecondary}" />
           <ComboBox ItemsSource="{Binding WriteSpeeds}" SelectedItem="{Binding SelectedWriteSpeed}" MinWidth="180" />
-          <CheckBox Content="Prova di scrittura (Test_Write)" IsChecked="{Binding TestWrite, Mode=OneWay}"
-                    IsEnabled="{Binding TestWriteEditable}" Margin="16,0,0,0" />
+          <CheckBox Content="Prova di scrittura (Test_Write)" IsChecked="{Binding TestWrite}"
+                    IsEnabled="{Binding TestWriteEditable}" Margin="16,0,0,0"
+                    ToolTip.Tip="Attiva per impostazione predefinita alla prima masterizzazione con questo drive e questo produttore di supporti" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
           <Button Classes="primary" Content="Masterizza…" Command="{Binding PrepareBurnCommand}" />
-          <Button Classes="secondary" Content="Annulla masterizzazione" Command="{Binding CancelBurnCommand}"
-                  IsVisible="{Binding IsBurning}" />
+          <Button x:Name="CancelBurn" Classes="secondary" Content="Annulla masterizzazione"
+                  IsEnabled="{Binding IsBurning}" IsVisible="{Binding IsBurning}" />
         </StackPanel>
-        <TextBlock Classes="Body" Text="{Binding BurnUnavailable}" TextWrapping="Wrap"
+        <TextBlock Classes="Body" Text="{Binding BurnModeNote}" TextWrapping="Wrap"
                    Foreground="{DynamicResource Das.Brush.TextSecondary}" />
 
         <Border Classes="card" IsVisible="{Binding IsConfirming}"
@@ -178,6 +246,55 @@
             <controls:DasStatusBadge Status="Ko" VerticalAlignment="Top" IsVisible="{Binding !BurnSucceeded}" />
             <TextBlock Classes="Body" Text="{Binding BurnResult}" TextWrapping="Wrap" VerticalAlignment="Center"
                        Foreground="{DynamicResource Das.Brush.Text}" />
+          </StackPanel>
+        </Border>
+
+        <!-- Checks after a real Burn_Job and overall outcome (v2 Requirement 12) -->
+        <Border Classes="card" IsVisible="{Binding Checks.IsOffered}">
+          <StackPanel Spacing="{DynamicResource Das.Space.2}">
+            <TextBlock Classes="Body" Text="Controlli dopo la masterizzazione"
+                       FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                       Foreground="{DynamicResource Das.Brush.Text}" />
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" IsEnabled="{Binding Checks.IsPending}">
+              <CheckBox Grid.Row="0" Grid.Column="0" Content="Verifica bit-perfect sul drive" IsChecked="{Binding Checks.VerifyEnabled}" />
+              <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding Checks.Drives}" SelectedItem="{Binding Checks.VerifyDrive}"
+                        MinWidth="280" Margin="8,0,0,4" IsEnabled="{Binding Checks.VerifyEnabled}" />
+              <CheckBox Grid.Row="1" Grid.Column="0" Content="Scansione di qualità sul drive" IsChecked="{Binding Checks.ScanEnabled}" />
+              <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Checks.Drives}" SelectedItem="{Binding Checks.ScanDrive}"
+                        MinWidth="280" Margin="8,0,0,0" IsEnabled="{Binding Checks.ScanEnabled}" />
+            </Grid>
+            <TextBlock Classes="Body" TextWrapping="Wrap" IsVisible="{Binding Checks.IsPending}"
+                       Text="La verifica confronta il disco con l'immagine scritta; un drive diverso dal masterizzatore legge il disco come un lettore qualsiasi."
+                       Foreground="{DynamicResource Das.Brush.TextSecondary}" />
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
+              <Button Classes="primary" Content="Avvia i controlli" Command="{Binding Checks.StartCommand}" />
+              <Button Classes="primary" Content="Continua" Command="{Binding Checks.ContinueCommand}"
+                      IsVisible="{Binding Checks.HasMoveDisc}" />
+              <Button Classes="secondary" Content="Annulla" Command="{Binding Checks.CancelCommand}"
+                      IsVisible="{Binding Checks.IsRunning}" />
+              <Button Classes="secondary" Content="Salta i controlli" Command="{Binding Checks.SkipCommand}" />
+            </StackPanel>
+            <TextBlock Classes="Body" Text="{Binding Checks.MoveDiscText}" TextWrapping="Wrap" IsVisible="{Binding Checks.HasMoveDisc}"
+                       FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                       Foreground="{DynamicResource Das.Brush.Text}" />
+            <TextBlock Classes="Body" Text="{Binding Checks.StepText}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource Das.Brush.TextSecondary}" />
+            <ProgressBar Minimum="0" Maximum="100" Value="{Binding Checks.Percent}" Height="8"
+                         IsVisible="{Binding Checks.IsRunning}" />
+            <TextBlock Classes="Body" Text="{Binding Checks.VerifyMessage}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource Das.Brush.Text}" />
+            <TextBlock Classes="Body" Text="{Binding Checks.ScanMessage}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource Das.Brush.Text}" />
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}" IsVisible="{Binding Checks.HasOutcome}">
+              <controls:DasStatusBadge Status="{Binding Checks.OutcomeStatus}" VerticalAlignment="Top" />
+              <StackPanel Spacing="{DynamicResource Das.Space.1}">
+                <TextBlock Classes="Body" Text="{Binding Checks.OutcomeLabel, StringFormat='Esito: {0}'}"
+                           FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                           Foreground="{DynamicResource Das.Brush.Text}" />
+                <TextBlock Classes="Body" Text="{Binding Checks.OutcomeReasons}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource Das.Brush.Text}" />
+              </StackPanel>
+            </StackPanel>
           </StackPanel>
         </Border>
 

@@ -95,11 +95,25 @@ public sealed class ProjectImporterTests : IDisposable
     }
 
     [Fact]
-    public void Inspect_ReportsUnsupportedFormat()
+    public void Inspect_ConvertibleFormat_KeepsTheRealFormatAndTheLengthAfterConversion()
     {
-        var info = _probe.Inspect(Wav("hi.wav", 1000, sampleRate: 48000));
+        var info = _probe.Inspect(Wav("hi.wav", 48000, sampleRate: 48000, bits: 24));
+
+        info.Error.Should().BeNull("a convertible file is reported by RB-FMT, not as unreadable (v2 Req. 21.1)");
+        info.Format.Should().Be(new PcmFormat(48000, 2, 24));
+        info.Samples.Should().Be(44100);
+        info.IsCdAudio.Should().BeFalse();
+        RedBookValidator.CanConvert(info).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Inspect_UnsupportedFormat_IsAnError()
+    {
+        var info = _probe.Inspect(Wav("odd.wav", 1000, sampleRate: 48000, bits: 12));
+
         info.Error.Should().Contain("formato non supportato");
         info.IsCdAudio.Should().BeFalse();
+        RedBookValidator.CanConvert(info).Should().BeFalse();
     }
 
     [Fact]

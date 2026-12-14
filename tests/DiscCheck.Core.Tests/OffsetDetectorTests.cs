@@ -41,6 +41,31 @@ public class OffsetDetectorTests
         result.Offset.Should().Be(k);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-4999)]
+    [InlineData(5000)]
+    public void FindAll_Noise_HasExactlyTheAppliedOffset(int k)
+    {
+        var reference = Noise(OffsetDetector.MinTrackFrames + 100, 3);
+        OffsetDetector.FindAll(reference, Shift(reference, k)).Should().Equal(k);
+    }
+
+    [Fact]
+    public void FindAll_Silence_IsAmbiguous()
+    {
+        var silence = new short[OffsetDetector.MinTrackFrames * 2];
+        OffsetDetector.FindAll(silence, silence).Should().Equal(0, 1);
+    }
+
+    [Fact]
+    public void FindAll_TrackTooShortOrNoMatch_IsEmpty()
+    {
+        var reference = Noise(OffsetDetector.MinTrackFrames, 4);
+        OffsetDetector.FindAll(reference[..^2], reference[..^2]).Should().BeEmpty();
+        OffsetDetector.FindAll(reference, Noise(OffsetDetector.MinTrackFrames, 5)).Should().BeEmpty();
+    }
+
     [Fact]
     public void Detect_TrackTooShort()
     {

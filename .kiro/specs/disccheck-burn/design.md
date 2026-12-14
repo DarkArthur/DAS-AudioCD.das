@@ -24,6 +24,8 @@ Il design riusa l'architettura della v1 (`.kiro/specs/disccheck/design.md`): log
 | 7 | Accesso esclusivo: blocco del volume (FSCTL_LOCK_VOLUME + FSCTL_DISMOUNT_VOLUME) sullo stesso handle del trasporto, PREVENT ALLOW MEDIUM REMOVAL, `SetThreadExecutionState` | Windows (Esplora, AutoPlay, IMAPI, antivirus) non deve inviare comandi al Drive durante la scrittura; il sistema non deve sospendersi. |
 | 8 | Verifica incrociata su un Drive diverso da quello di scrittura per impostazione predefinita (D9 = c) | Un Drive tende a leggere bene i dischi che ha scritto; la verifica su un altro Drive è più severa. |
 | 9 | Vista Masterizza nascosta nelle release pubblicate fino a B3 (impostazione `burnPreview`) | Le release 1.x restano conformi a v1 Req. 24.1 mentre B1-B2 sono già su `main` (Req. 1.6). |
+| 10 | *(2026-12-14)* Modifiche all'elenco delle tracce come funzioni pure su `BurnProject` (`BurnProjectEditing`) | Il ViewModel resta orchestrazione (Req. 2.4); le regole di numerazione e di pausa della traccia 1 sono verificabili con property test (Req. 20). |
+| 11 | *(2026-12-14)* Conversione della Sorgente come passo esplicito che produce file WAV 16/44,1, non durante la costruzione della Disc_Image | La Disc_Image resta una copia esatta della Sorgente (Req. 9.3) e la verifica bit-perfect ha un riferimento su disco (Req. 21.12); la conversione si fa una volta, si ripete in modo identico (seme del dither) e si documenta nel progetto. |
 
 ### Ricerca e fonti
 
@@ -38,6 +40,7 @@ Il design riusa l'architettura della v1 (`.kiro/specs/disccheck/design.md`): log
 - **CD-Text (IEC 61866, Annex J di MMC)**: pacchetti da 18 byte (ID1 tipo 0x80-0x8F, ID2 traccia, ID3 sequenza, ID4 blocco/posizione carattere, 12 byte di testo, CRC-16 CCITT invertito), pacchetto 0x8F con le informazioni di dimensione del blocco. Limiti di pacchetti per blocco e codifiche ammesse da verificare sullo standard in B5.
 - **DDP 2.00 (DCA)**: DDPID, DDPMS (descrittori delle stream), PQDESCR (descrittori PQ), immagine audio, CD-Text opzionale, checksum. Ordine dei byte dell'immagine audio, lunghezze dei record e regole del file di checksum da verificare sulla specifica e su DDP prodotti da software di mastering noti, prima di B6.
 - **cdrdao** (GPL-2.0-or-later): riferimento per sequenza dei comandi, tempi di attesa e comportamenti di firmware in SAO; nessun codice copiato (D7).
+- *(2026-12-14)* **Conversione di frequenza e profondità** (Req. 21): ricampionamento polifase con filtro FIR a fase lineare (sinc finestrata, per esempio Kaiser), rapporto razionale ridotto L/M (44.100/48.000 = 147/160; 44.100/96.000 = 147/320; 88.200 e 176.400 → interi 1/2 e 1/4). Calcolo in virgola mobile a 64 bit, dither TPDF ±1 LSB (somma di due variabili uniformi indipendenti) prima dell'arrotondamento a 16 bit. Le soglie del Req. 21.4 vanno verificate sulla risposta del filtro calcolata (test a esempi con sinusoidi e sweep), non dedotte. Implementazione originale in C# nel Core (decisione D10 = a).
 
 ## Architecture
 
@@ -108,6 +111,16 @@ Da `Writing` l'annullamento richiede la conferma del Req. 9.7; dopo `Closing` il
 | `SpeedAdvisor.Suggest(jobs)` | Velocità con media C2 (e C1) più bassa, almeno 3 Burn_Job per coppia | 12.5 |
 | `DdpReader` / `DdpWriter` (formati puri su stream) | Parsing e scrittura di DDPID, DDPMS, PQDESCR; il Burn gestisce i file | 14 |
 | Interfacce: `IBurnRepository`, `IDiscImageStore`, `IBurnService` | Confini verso Data, file system e Burn | 2.4 |
+| `BurnProjectEditing.Insert/Remove/Move(project, …)` | Modifiche dell'elenco delle tracce; pausa della nuova traccia 1 portata a 150 frame, con indicazione della modifica | 20 |
+| `ConversionPlan.For(format)` | Operazioni necessarie per un formato (ricampionamento, dither, canali) o motivo del rifiuto | 21.1, 21.2 |
+| `SampleRateConverter` | Ricampionamento polifase a blocchi (stato tra un blocco e l'altro), uscita in virgola mobile | 21.4, 21.11 |
+| `TpdfDither(seed)`, `ChannelMapper` | Riduzione a 16 bit con conteggio dei campioni limitati; mono → stereo | 21.5-21.7 |
+
+### DiscCheck.Burn (conversione, Req. 21)
+
+| Componente | Responsabilità |
+|---|---|
+| `SourceConverter` | Legge la Sorgente con `SourceProbe`, applica le funzioni del Core a blocchi, scrive il WAV in un file temporaneo e lo rinomina solo a conversione riuscita; spazio libero, avanzamento, annullamento (Req. 21.3, 21.8) |
 
 ### DiscCheck.Scsi (nuovi comandi)
 
@@ -190,6 +203,14 @@ public sealed record BurnJob(long Id, string ProjectHash, long DriveId, string? 
                 "extraIndexFrames": [], "isrc": "ITABC2600001", "flags": "None", "text": { "title": "…" } } ] }
 ```
 
+*(Proposta 2026-12-14, Req. 21.3)* Una Sorgente convertita aggiunge a `source` il campo `convertedFrom`. Il serializzatore attuale (`JsonSerializerDefaults.Web`) ignora i campi sconosciuti: una versione precedente aprirebbe il progetto perdendo in silenzio la provenienza al salvataggio. Per questo un progetto con almeno un `convertedFrom` si salva con `schemaVersion` 2, che le versioni precedenti rifiutano già (controllo su `CurrentSchemaVersion`); i progetti senza conversioni restano alla versione 1.
+
+```json
+"source": { "path": "DiscCheck 16-44.1/01.wav", "sha256": "…",
+            "convertedFrom": { "path": "01.flac", "sha256": "…", "format": "96000 Hz, 24 bit, 2 canali",
+                               "algorithm": "disccheck-src/1", "dither": "tpdf", "seed": 12345, "clippedSamples": 0 } }
+```
+
 ### Schema SQLite (migrazione 003)
 
 ```sql
@@ -254,7 +275,7 @@ I property test usano FsCheck.Xunit con almeno 100 iterazioni e il commento `// 
 **Validates: Requirements 6.2, 7.4**
 
 ### Property 11: Esito del Burn_Job
-*Per ogni* combinazione di esito della scrittura, della verifica e del Verdetto, `BurnOutcomeEvaluator` restituisce Ready solo con scrittura riuscita, verifica identica e Verdetto OK; Discard se la verifica non è identica o il Verdetto è KO; Review altrimenti.
+*Per ogni* combinazione di esito della scrittura, della verifica e del Verdetto, `BurnOutcomeEvaluator` restituisce Ready solo con scrittura riuscita, verifica identica e Verdetto OK; Discard se la scrittura non è riuscita, se la verifica ha trovato differenze (`Different`) o se il Verdetto è KO; Review altrimenti, compresi una verifica in errore (`Error`, nessun confronto concluso) e una verifica o scansione non eseguita (precisazione del 2026-12-14: un disco non è mai dichiarato pronto senza prova, né scartato senza un difetto dimostrato).
 **Validates: Requirements 12.3**
 
 ### Property 12: Round-trip DDP
@@ -272,6 +293,18 @@ I property test usano FsCheck.Xunit con almeno 100 iterazioni e il commento `// 
 ### Property 15: Calibrazione
 *Per ogni* seme e W in ±5000, il rilevamento dell'offset del Verifier (v1) sul Calibration_Signal spostato di W restituisce W.
 **Validates: Requirements 11.2**
+
+### Property 16: Modifica dell'elenco delle tracce
+*Per ogni* Burn_Project e coppia di posizioni valide (i, j), `Move(Move(p, i, j), j, i)` è uguale a `p` salvo la pausa della traccia 1 portata a 150 frame; `Remove(p, k)` lascia invariate, nell'ordine, tutte le tracce diverse dalla k; dopo ogni operazione la traccia 1 ha una pausa di almeno 150 frame.
+**Validates: Requirements 20.4, 20.6**
+
+### Property 17: Conversione deterministica e identità
+*Per ogni* flusso PCM convertibile e seme, due conversioni con gli stessi parametri producono uscite identiche bit per bit; *per ogni* flusso a 16 bit / 44.100 Hz stereo l'uscita è identica all'ingresso; *per ogni* flusso mono a 16 bit / 44.100 Hz ogni canale dell'uscita è identico all'ingresso.
+**Validates: Requirements 21.6, 21.10**
+
+### Property 18: Lunghezza dell'uscita del ricampionamento
+*Per ogni* n e frequenza f ammessa, il numero di campioni dell'uscita è `round(n × 44.100 / f)`, indipendentemente dalla dimensione dei blocchi in cui l'ingresso è suddiviso, e l'uscita a blocchi è identica a quella calcolata in un solo blocco.
+**Validates: Requirements 21.4, 21.11**
 
 ### Riflessione sulle proprietà
 
@@ -297,4 +330,5 @@ I property test usano FsCheck.Xunit con almeno 100 iterazioni e il commento `// 
 - **Fixture reali**: risposte di GET CONFIGURATION, pagina 0x05, READ DISC INFORMATION e READ BUFFER CAPACITY catturate dal DH16AFSH in B1 (stessa procedura della v1, `dh16afsh-*.bin`).
 - **Test hardware** (`Category=Hardware`): B1 lettura delle capacità; B2 Test_Write completo con supporto ancora vuoto al termine; B3-B5 scrittura reale solo con `DISCCHECK_HW_BURN=1` (Req. 17.4) e `DISCCHECK_HW_BURN_DRIVE`/`DISCCHECK_HW_VERIFY_DRIVE` per i due Drive di D9.
 - **Test di prestazione** (`Category=Performance`): costruzione della Disc_Image di 80 minuti e throughput della pipeline sopra 16x su disco locale.
+- *(2026-12-14)* **Conversione**: oltre alle Property 17-18, test a esempi con sinusoidi a 1 kHz e 19 kHz (ampiezza e fase entro le soglie del Req. 21.4), sinusoidi tra 22.050 e 48.000 Hz all'ingresso a 96 kHz (residuo sotto -100 dB), rumore TPDF con media nulla e varianza attesa, conteggio dei campioni limitati su un segnale a 0 dBFS; `SourceConverter` con file temporanei e annullamento.
 - **Non regressione della v1**: tutti i test esistenti restano invariati (Req. 1.3).

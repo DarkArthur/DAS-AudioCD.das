@@ -32,6 +32,19 @@ public sealed class FakeBurner : IScsiTransport, IExclusiveAccess
     /// <summary>Disc information returned after the session is closed (null: same as before).</summary>
     public byte[]? DiscInformationAfterClose { get; set; }
 
+    /// <summary>Disc information returned after BLANK (null: unchanged).</summary>
+    public byte[]? DiscInformationAfterBlank { get; set; }
+
+    public byte[]? BlankCdb { get; private set; }
+
+    /// <summary>The blank-disc fixture with another recording status (0 blank, 1 appendable, 2 complete) and erasable bit.</summary>
+    public static byte[] DiscInformationWith(int status, bool erasable)
+    {
+        var info = FakeScsiTransport.LoadFixture("dh16afsh-blank-read-disc-information.bin");
+        info[2] = (byte)((info[2] & ~0x13) | (status & 0x03) | (erasable ? 0x10 : 0));
+        return info;
+    }
+
     /// <summary>Per-opcode scripted answers, consumed in order before the default behaviour.</summary>
     public Dictionary<byte, Queue<ScsiResult>> Script { get; } = [];
 
@@ -110,6 +123,10 @@ public sealed class FakeBurner : IScsiTransport, IExclusiveAccess
                 return In(data, [0, 10, 0, 0, 0, 4, 0, 0, 0, 1, 0, 0]);
             case 0x35:
                 _closed = true;
+                return Good;
+            case 0xA1:
+                BlankCdb = cdb.ToArray();
+                if (DiscInformationAfterBlank is { } blank) DiscInformation = blank;
                 return Good;
             default:
                 return Check(0x05, 0x20, 0x00);

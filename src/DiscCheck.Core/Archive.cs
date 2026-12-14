@@ -4,7 +4,8 @@ namespace DiscCheck.Core;
 
 /// <summary>The repositories of the open Database, valid only inside <see cref="IArchive.Execute{T}"/>.</summary>
 public sealed record ArchiveRepositories(IDriveRepository Drives, IMediaRepository Media, IDiscRepository Discs,
-                                         IScanRepository Scans, IVerificationRepository Verifications);
+                                         IScanRepository Scans, IVerificationRepository Verifications,
+                                         Burning.IBurnRepository Burns);
 
 /// <summary>Raised by an archive whose Database could not be opened (Requirements 16.9, 16.10, 16.15). The message is user-facing.</summary>
 public sealed class ArchiveUnavailableException(string message) : Exception(message);
@@ -63,9 +64,13 @@ public static class ArchiveExtensions
 /// <summary>Everything the Storico view needs, read in one pass.</summary>
 public sealed record HistorySnapshot(IReadOnlyList<DiscRecord> Discs, IReadOnlyList<MediaRecord> Media,
                                      IReadOnlyList<DriveRecord> Drives, IReadOnlyList<ScanRecord> Scans,
-                                     IReadOnlyList<VerificationRecord> Verifications)
+                                     IReadOnlyList<VerificationRecord> Verifications,
+                                     IReadOnlyList<Burning.BurnJobRecord>? BurnJobs = null)
 {
-    public static HistorySnapshot Empty { get; } = new([], [], [], [], []);
+    public static HistorySnapshot Empty { get; } = new([], [], [], [], [], []);
+
+    /// <summary>The Burn_Jobs, newest first (v2 Requirement 12.4); empty for a snapshot built without them.</summary>
+    public IReadOnlyList<Burning.BurnJobRecord> Burns => BurnJobs ?? [];
 
     public static HistorySnapshot Load(ArchiveRepositories r)
     {
@@ -73,7 +78,7 @@ public sealed record HistorySnapshot(IReadOnlyList<DiscRecord> Discs, IReadOnlyL
         var media = discs.Where(d => d.MediaId is not null)
             .Select(d => d.MediaId!.Value).Distinct()
             .Select(id => r.Media.Get(id)).OfType<MediaRecord>().ToList();
-        return new HistorySnapshot(discs, media, r.Drives.List(), r.Scans.List(), r.Verifications.List());
+        return new HistorySnapshot(discs, media, r.Drives.List(), r.Scans.List(), r.Verifications.List(), r.Burns.List());
     }
 }
 
@@ -83,12 +88,12 @@ public sealed record HistorySnapshot(IReadOnlyList<DiscRecord> Discs, IReadOnlyL
 /// Dates are local days with inclusive bounds.
 /// </summary>
 public sealed record HistoryFilter(string? Medium = null, double? SpeedX = null, DateOnly? From = null, DateOnly? To = null,
-                                   IReadOnlySet<Verdict>? Verdicts = null)
+                                   IReadOnlySet<Verdict>? Verdicts = null, string? Drive = null)
 {
     public const double SpeedTolerance = 0.05;
 
     public bool IsActive => !string.IsNullOrWhiteSpace(Medium) || SpeedX is not null || From is not null || To is not null
-                            || Verdicts is { Count: > 0 };
+                            || Verdicts is { Count: > 0 } || !string.IsNullOrWhiteSpace(Drive);
 
     /// <summary>Medium text matches when it is contained (case-insensitive) in <paramref name="mediumText"/>.</summary>
     public bool MatchesMedium(string? mediumText) =>
@@ -112,6 +117,16 @@ public sealed record HistoryFilter(string? Medium = null, double? SpeedX = null,
 
     public bool Matches(VerificationRecord v, string? mediumText) =>
         MatchesMedium(mediumText) && MatchesDate(v.VerifiedAt);
+
+    /// <summary>Drive text matches when it is contained (case-insensitive) in the drive name; it filters the Burn_Jobs only.</summary>
+    public bool MatchesDrive(string? driveText) =>
+        string.IsNullOrWhiteSpace(Drive)
+        || (driveText?.Contains(Drive.Trim(), StringComparison.CurrentCultureIgnoreCase) ?? false);
+
+    /// <summary>A Burn_Job: drive, medium (Media_ID and manufacturer), write speed and start date (v2 Requirement 12.4).</summary>
+    public bool Matches(Burning.BurnJobRecord job, string? driveText) =>
+        MatchesDrive(driveText) && MatchesMedium(string.Join(' ', new[] { job.MediaId, job.Manufacturer }.Where(s => !string.IsNullOrWhiteSpace(s))))
+        && MatchesSpeed(job.WriteSpeedKBps / Burning.BurnJobFormat.KBpsPerX) && MatchesDate(job.StartedAt);
 
     public bool Matches(DiscRecord disc, string? mediumText, DateTimeOffset? lastActivity) =>
         MatchesMedium(mediumText) && MatchesDate(lastActivity);

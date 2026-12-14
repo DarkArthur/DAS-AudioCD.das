@@ -2,6 +2,7 @@ using System.Globalization;
 using Dapper;
 using DiscCheck.Core;
 using Microsoft.Data.Sqlite;
+using Burning = DiscCheck.Core.Burning;
 
 namespace DiscCheck.Data;
 
@@ -326,4 +327,133 @@ public sealed class VerificationRepository(SqliteConnection db) : IVerificationR
 
     public IReadOnlyList<VerificationRecord> List() =>
         db.Query<Row>(Select + " ORDER BY verified_at DESC, id DESC").Select(r => Map(r)!).ToList();
+}
+
+/// <summary>Dapper repository for <c>burn_jobs</c> and <c>burn_tracks</c> (v2 Requirement 16).</summary>
+public sealed class BurnRepository(SqliteConnection db) : Burning.IBurnRepository
+{
+    private sealed class Row
+    {
+        public long Id { get; set; }
+        public string ProjectHash { get; set; } = "";
+        public string? ProjectName { get; set; }
+        public long DriveId { get; set; }
+        public string? MediaId { get; set; }
+        public string? Manufacturer { get; set; }
+        public long WriteSpeedKBps { get; set; }
+        public long TestWrite { get; set; }
+        public string StartedAt { get; set; } = "";
+        public string? EndedAt { get; set; }
+        public string Status { get; set; } = "";
+        public string? Error { get; set; }
+        public long? VerificationId { get; set; }
+        public long? ScanId { get; set; }
+        public string? Outcome { get; set; }
+    }
+
+    private sealed class TrackRow
+    {
+        public long TrackNo { get; set; }
+        public long StartLba { get; set; }
+        public long LengthFrames { get; set; }
+        public string IndexLbas { get; set; } = "";
+        public string? Isrc { get; set; }
+        public long Flags { get; set; }
+    }
+
+    private const string Select = @"SELECT id AS Id, project_hash AS ProjectHash, project_name AS ProjectName, drive_id AS DriveId,
+        media_id AS MediaId, manufacturer AS Manufacturer, write_speed_kbps AS WriteSpeedKBps, test_write AS TestWrite,
+        started_at AS StartedAt, ended_at AS EndedAt, status AS Status, error AS Error, verification_id AS VerificationId,
+        scan_id AS ScanId, outcome AS Outcome FROM burn_jobs";
+
+    private static string ToDb(Burning.BurnJobStatus s) => s switch
+    {
+        Burning.BurnJobStatus.Completed => "COMPLETED",
+        Burning.BurnJobStatus.Failed => "FAILED",
+        Burning.BurnJobStatus.Cancelled => "CANCELLED",
+        _ => throw new ArgumentOutOfRangeException(nameof(s)),
+    };
+
+    private static Burning.BurnJobStatus StatusFromDb(string s) => s switch
+    {
+        "COMPLETED" => Burning.BurnJobStatus.Completed,
+        "FAILED" => Burning.BurnJobStatus.Failed,
+        "CANCELLED" => Burning.BurnJobStatus.Cancelled,
+        _ => throw new InvalidDataException($"Stato di masterizzazione sconosciuto: {s}"),
+    };
+
+    private static string? ToDb(Burning.BurnOutcome? o) => o switch
+    {
+        null => null,
+        Burning.BurnOutcome.Ready => "READY",
+        Burning.BurnOutcome.Review => "REVIEW",
+        Burning.BurnOutcome.Discard => "DISCARD",
+        _ => throw new ArgumentOutOfRangeException(nameof(o)),
+    };
+
+    private static Burning.BurnOutcome? OutcomeFromDb(string? s) => s switch
+    {
+        null => null,
+        "READY" => Burning.BurnOutcome.Ready,
+        "REVIEW" => Burning.BurnOutcome.Review,
+        "DISCARD" => Burning.BurnOutcome.Discard,
+        _ => throw new InvalidDataException($"Esito di masterizzazione sconosciuto: {s}"),
+    };
+
+    private static Burning.BurnJobRecord? Map(Row? r) => r is null ? null : new(
+        r.Id, r.ProjectHash, r.ProjectName, r.DriveId, r.MediaId, r.Manufacturer, checked((int)r.WriteSpeedKBps), r.TestWrite != 0,
+        Db.ParseDate(r.StartedAt), r.EndedAt is null ? null : Db.ParseDate(r.EndedAt), StatusFromDb(r.Status), r.Error,
+        r.VerificationId, r.ScanId, OutcomeFromDb(r.Outcome));
+
+    public long Save(Burning.BurnJobRecord j, IReadOnlyList<Burning.BurnTrackRecord> tracks)
+    {
+        using var tx = db.BeginTransaction();
+        try
+        {
+            var id = db.ExecuteScalar<long>(@"INSERT INTO burn_jobs (project_hash, project_name, drive_id, media_id, manufacturer,
+                  write_speed_kbps, test_write, started_at, ended_at, status, error, verification_id, scan_id, outcome)
+                VALUES (@ProjectHash, @ProjectName, @DriveId, @MediaId, @Manufacturer, @WriteSpeedKBps, @TestWrite, @StartedAt,
+                  @EndedAt, @Status, @Error, @VerificationId, @ScanId, @Outcome);
+                SELECT last_insert_rowid();",
+                new
+                {
+                    j.ProjectHash, j.ProjectName, j.DriveId, j.MediaId, j.Manufacturer, j.WriteSpeedKBps,
+                    TestWrite = j.TestWrite ? 1 : 0, StartedAt = Db.Date(j.StartedAt),
+                    EndedAt = j.EndedAt is { } e ? Db.Date(e) : null, Status = ToDb(j.Status), j.Error,
+                    j.VerificationId, j.ScanId, Outcome = ToDb(j.Outcome),
+                }, tx);
+            db.Execute(@"INSERT INTO burn_tracks (burn_job_id, track_no, start_lba, length_frames, index_lbas, isrc, flags)
+                VALUES (@BurnJobId, @TrackNo, @StartLba, @LengthFrames, @IndexLbas, @Isrc, @Flags)",
+                tracks.Select(t => new
+                {
+                    BurnJobId = id, t.TrackNo, t.StartLba, t.LengthFrames,
+                    IndexLbas = string.Join(',', t.IndexLbas.Select(l => l.ToString(CultureInfo.InvariantCulture))),
+                    t.Isrc, Flags = (int)t.Flags,
+                }), tx);
+            tx.Commit();
+            return id;
+        }
+        catch
+        {
+            try { tx.Rollback(); } catch { /* già annullata */ }
+            throw;
+        }
+    }
+
+    public void UpdateResult(long id, long? verificationId, long? scanId, Burning.BurnOutcome? outcome) =>
+        db.Execute("UPDATE burn_jobs SET verification_id=@verificationId, scan_id=@scanId, outcome=@Outcome WHERE id=@id",
+            new { id, verificationId, scanId, Outcome = ToDb(outcome) });
+
+    public Burning.BurnJobRecord? Get(long id) => Map(db.QuerySingleOrDefault<Row>(Select + " WHERE id=@id", new { id }));
+
+    public IReadOnlyList<Burning.BurnTrackRecord> GetTracks(long burnJobId) =>
+        db.Query<TrackRow>(@"SELECT track_no AS TrackNo, start_lba AS StartLba, length_frames AS LengthFrames,
+                index_lbas AS IndexLbas, isrc AS Isrc, flags AS Flags
+                FROM burn_tracks WHERE burn_job_id=@burnJobId ORDER BY track_no", new { burnJobId })
+          .Select(r => new Burning.BurnTrackRecord((int)r.TrackNo, (int)r.StartLba, (int)r.LengthFrames,
+              r.IndexLbas.Length == 0 ? [] : r.IndexLbas.Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToList(),
+              r.Isrc, (Burning.TrackFlags)r.Flags)).ToList();
+
+    public IReadOnlyList<Burning.BurnJobRecord> List() =>
+        db.Query<Row>(Select + " ORDER BY started_at DESC, id DESC").Select(r => Map(r)!).ToList();
 }
