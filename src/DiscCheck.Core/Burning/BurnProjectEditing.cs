@@ -60,6 +60,21 @@ public static class BurnProjectEditing
         return Normalize(project, list);
     }
 
+    /// <summary>
+    /// Replaces the Sorgente file <paramref name="path"/> with <paramref name="replacement"/> in every segment that uses it
+    /// (v2 Requirement 21.3): sample positions are kept, because the positions of a convertible file are already counted at
+    /// 44.100 Hz. Paths are compared without case, like the file system.
+    /// </summary>
+    public static BurnProject ReplaceSource(BurnProject project, string path, SourceRef replacement) =>
+        project with
+        {
+            Tracks = project.Tracks.Select(t => t.Segments.Any(s => SamePath(s.Source.Path, path))
+                ? t with { Segments = t.Segments.Select(s => SamePath(s.Source.Path, path) ? s with { Source = replacement } : s).ToList() }
+                : t).ToList(),
+        };
+
+    private static bool SamePath(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
     private static TrackListEdit Normalize(BurnProject project, List<TrackSpec> tracks)
     {
         bool raised = false;

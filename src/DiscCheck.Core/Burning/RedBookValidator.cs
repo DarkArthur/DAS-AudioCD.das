@@ -96,7 +96,7 @@ public static class RedBookValidator
                 if (!info.IsCdAudio)
                 {
                     if (reportedFiles.Add(s.Source.Path))
-                        issues.Add(Error(no, RuleFormat, $"{s.Source.Path}: richiesti 44.100 Hz, 16 bit, stereo; trovato {Describe(info.Format)}."));
+                        issues.Add(Error(no, RuleFormat, $"{s.Source.Path}: richiesti 44.100 Hz, 16 bit, stereo; trovato {Describe(info.Format)}. {ConversionHint(info.Format)}"));
                     segmentsOk = false;
                     continue;
                 }
@@ -198,7 +198,19 @@ public static class RedBookValidator
     }
 
     private static string Describe(PcmFormat? f) =>
-        f is { } x ? $"{x.SampleRate} Hz, {x.BitsPerSample} bit, {x.Channels} canali" : "formato sconosciuto";
+        f is { } x ? $"{x.SampleRate} Hz, {x.BitsPerSample} bit{(x.IsFloat ? " in virgola mobile" : "")}, {x.Channels} canali" : "formato sconosciuto";
+
+    /// <summary>Whether the file can be converted to 16 bit / 44.1 kHz stereo (v2 Requirement 21.1), as a sentence.</summary>
+    public static string ConversionHint(PcmFormat? format) =>
+        format is { } f && ConversionPlan.For(ToSourceFormat(f), out _) is not null
+            ? "Puoi convertirlo in 16 bit / 44.100 Hz stereo con «Converti…»."
+            : "Questo formato non può essere convertito: usa un file FLAC o WAV PCM tra 32.000 e 192.000 Hz.";
+
+    public static SourceFormat ToSourceFormat(PcmFormat f) => new(f.SampleRate, f.Channels, f.BitsPerSample, f.IsFloat);
+
+    /// <summary>The source can be converted (RB-FMT with a conversion plan, v2 Requirement 21.1).</summary>
+    public static bool CanConvert(SourceInfo info) =>
+        info.Error is null && info.Format is { IsCdAudio: false } f && ConversionPlan.For(ToSourceFormat(f), out _) is not null;
 
     private static string Seconds(long samples) =>
         (samples / 44100.0).ToString("0.000", CultureInfo.GetCultureInfo("it-IT")) + " s";

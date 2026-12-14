@@ -28,8 +28,20 @@ public enum TrackFlags
     CopyPermitted = 2,
 }
 
-/// <summary>A Sorgente file and the SHA-256 recorded when it was added to the project (v2 Requirement 4.7).</summary>
-public sealed record SourceRef(string Path, string? Sha256);
+/// <summary>
+/// A Sorgente file and the SHA-256 recorded when it was added to the project (v2 Requirement 4.7). A file produced by the
+/// conversion of v2 Requirement 21 carries where it comes from in <see cref="ConvertedFrom"/>.
+/// </summary>
+public sealed record SourceRef(string Path, string? Sha256, SourceConversion? ConvertedFrom = null);
+
+/// <summary>
+/// Provenance of a converted Sorgente file (v2 Requirement 21.3): the original file with its SHA-256 and format, and the
+/// parameters that make the conversion repeatable bit for bit (algorithm version, dither and seed).
+/// </summary>
+/// <param name="Dither">"tpdf" or "none".</param>
+/// <param name="ClippedSamples">Samples limited to full scale by the conversion (Req. 21.7).</param>
+public sealed record SourceConversion(string Path, string Sha256, string Format, string Algorithm, string Dither, ulong Seed,
+                                      long ClippedSamples);
 
 /// <summary>
 /// A range of stereo samples of one Sorgente file. <see cref="EndSample"/> is exclusive; null means "to the end of the file".
@@ -86,9 +98,14 @@ public sealed record TrackSpec
 /// <summary>A burning project (v2 Requirement 4). Immutable; edited by creating modified copies.</summary>
 public sealed record BurnProject
 {
-    public const int CurrentSchemaVersion = 1;
+    /// <summary>Highest file version this build reads: 2 adds <see cref="SourceRef.ConvertedFrom"/>.</summary>
+    public const int CurrentSchemaVersion = 2;
 
-    public int SchemaVersion { get; init; } = CurrentSchemaVersion;
+    /// <summary>
+    /// Version the project is written with: 2 when a Sorgente file was converted, so that a build that does not know the
+    /// provenance refuses the file instead of dropping it on save; 1 otherwise, readable by every v2 build.
+    /// </summary>
+    public int SchemaVersion => Tracks.Any(t => t.Segments.Any(s => s.Source.ConvertedFrom is not null)) ? 2 : 1;
     public string? Name { get; init; }
 
     /// <summary>Media Catalog Number (UPC/EAN-13), normalized to 13 digits, or null.</summary>

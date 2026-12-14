@@ -26,7 +26,8 @@ public static class BurnProjectSerializer
         ArgumentNullException.ThrowIfNull(project);
         var dto = new ProjectDto(project.SchemaVersion, project.Name, project.Mcn, project.DiscText,
             project.Tracks.Select(t => new TrackDto(
-                t.Segments.Select(s => new SegmentDto(ToStored(s.Source.Path, baseDirectory), s.Source.Sha256, s.StartSample, s.EndSample)).ToList(),
+                t.Segments.Select(s => new SegmentDto(ToStored(s.Source.Path, baseDirectory), s.Source.Sha256, s.StartSample, s.EndSample,
+                    s.Source.ConvertedFrom is { } c ? c with { Path = ToStored(c.Path, baseDirectory) } : null)).ToList(),
                 t.SilencePregapFrames, t.Index1OffsetSamples, t.ExtraIndexSamples.ToList(), t.SilencePostgapFrames,
                 t.Isrc, t.Flags, t.Text)).ToList());
         return JsonSerializer.Serialize(dto, Options);
@@ -58,14 +59,14 @@ public static class BurnProjectSerializer
 
         return new BurnProject
         {
-            SchemaVersion = dto.SchemaVersion,
             Name = dto.Name,
             Mcn = dto.Mcn,
             DiscText = dto.DiscText,
             Tracks = (dto.Tracks ?? []).Select(t => new TrackSpec
             {
                 Segments = (t.Segments ?? []).Select(s =>
-                    new SourceSegment(new SourceRef(ToFull(s.Path, baseDirectory), s.Sha256), s.StartSample, s.EndSample)).ToList(),
+                    new SourceSegment(new SourceRef(ToFull(s.Path, baseDirectory), s.Sha256,
+                        s.ConvertedFrom is { } c ? c with { Path = ToFull(c.Path, baseDirectory) } : null), s.StartSample, s.EndSample)).ToList(),
                 SilencePregapFrames = t.SilencePregapFrames,
                 Index1OffsetSamples = t.Index1OffsetSamples,
                 ExtraIndexSamples = t.ExtraIndexSamples ?? [],
@@ -87,7 +88,7 @@ public static class BurnProjectSerializer
     private static string ToFull(string path, string? baseDirectory) =>
         baseDirectory is null || Path.IsPathFullyQualified(path) ? path : Path.GetFullPath(Path.Combine(baseDirectory, path));
 
-    private sealed record SegmentDto(string Path, string? Sha256, long StartSample, long? EndSample);
+    private sealed record SegmentDto(string Path, string? Sha256, long StartSample, long? EndSample, SourceConversion? ConvertedFrom = null);
 
     private sealed record TrackDto(List<SegmentDto>? Segments, int SilencePregapFrames, long Index1OffsetSamples,
                                    List<long>? ExtraIndexSamples, int SilencePostgapFrames, string? Isrc, TrackFlags Flags, CdTextFields? Text);

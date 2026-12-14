@@ -40,6 +40,32 @@ public class BurnProjectEditingTests
         BurnProjectEditing.TrackFor(new SourceRef($@"C:\a\{name}.wav", null)) with { SilencePregapFrames = pause };
 
     [Fact]
+    public void ReplaceSource_ChangesEverySegmentOfThatFile_AndNothingElse()
+    {
+        var hi = new SourceRef(@"C:\a\Live.wav", "aa");
+        var other = new SourceRef(@"C:\a\b.wav", null);
+        var project = new BurnProject
+        {
+            Name = "p",
+            Tracks =
+            [
+                new TrackSpec { Segments = [new SourceSegment(hi, 0, 1000)], Isrc = "ITABC2400001" },
+                new TrackSpec { Segments = [new SourceSegment(other), new SourceSegment(hi with { Path = @"c:\A\live.WAV" }, 1000)] },
+            ],
+        };
+        var converted = new SourceRef(@"C:\a\DiscCheck 16-44.1\Live.wav", "bb",
+            new SourceConversion(hi.Path, "aa", "96.000 Hz, 24 bit, 2 canali", PcmConverter.AlgorithmVersion, "tpdf", 7, 0));
+
+        var result = BurnProjectEditing.ReplaceSource(project, hi.Path, converted);
+
+        result.Tracks[0].Segments.Should().Equal(new SourceSegment(converted, 0, 1000));
+        result.Tracks[0].Isrc.Should().Be("ITABC2400001");
+        result.Tracks[1].Segments.Should().Equal(new SourceSegment(other), new SourceSegment(converted, 1000));
+        result.SchemaVersion.Should().Be(2);
+        project.SchemaVersion.Should().Be(1);
+    }
+
+    [Fact]
     public void Insert_IntoAnEmptyProject_GivesTrack1ItsTwoSeconds()
     {
         var edit = BurnProjectEditing.Insert(new BurnProject(), 0, [Track("a"), Track("b")]);

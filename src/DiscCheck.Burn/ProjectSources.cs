@@ -27,7 +27,26 @@ public sealed class SourceProbe(IFlacDecoder flac)
         };
     }
 
-    /// <summary>Length and format of <paramref name="path"/>; a file that cannot be used yields <see cref="SourceInfo.Error"/>.</summary>
+    /// <summary>Opens a Sorgente file of any format of v2 Requirement 21.1 as normalized PCM, for the conversion.</summary>
+    /// <exception cref="SourceFileException">Missing, unreadable, not decodable or unsupported file.</exception>
+    public SourcePcmStream OpenSource(string path)
+    {
+        if (!File.Exists(path))
+            throw new SourceFileException(path, SourceFileFailure.Unreadable, "file inesistente");
+
+        return Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".flac" => flac.DecodeSource(path),
+            ".wav" => WavReader.OpenSource(path),
+            _ => throw new SourceFileException(path, SourceFileFailure.UnsupportedFormat, "estensione non supportata"),
+        };
+    }
+
+    /// <summary>
+    /// Length and format of <paramref name="path"/>; a file that cannot be used yields <see cref="SourceInfo.Error"/>. A file
+    /// that is not 16 bit / 44.1 kHz stereo but can be decoded keeps its real format, so that the validator reports RB-FMT
+    /// and the conversion can be offered (v2 Requirement 21.1); its length is then the length after the conversion.
+    /// </summary>
     public SourceInfo Inspect(string path)
     {
         try
@@ -35,11 +54,28 @@ public sealed class SourceProbe(IFlacDecoder flac)
             using PcmStream stream = Open(path);
             return new SourceInfo(path, stream.TotalFrames, stream.Format);
         }
+        catch (SourceFileException e) when (e.Reason == SourceFileFailure.UnsupportedFormat && SourceAudioExtension(path))
+        {
+            try
+            {
+                using var source = OpenSource(path);
+                var format = source.Format;
+                long samples = format.SampleRate > 0 ? PcmConverter.OutputFrames(source.TotalFrames, format.SampleRate) : 0;
+                return new SourceInfo(path, samples, format);
+            }
+            catch (SourceFileException)
+            {
+                return new SourceInfo(path, 0, null, e.Message);
+            }
+        }
         catch (SourceFileException e)
         {
             return new SourceInfo(path, 0, null, e.Message);
         }
     }
+
+    private static bool SourceAudioExtension(string path) =>
+        AudioExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Inspects every distinct file of <paramref name="project"/>.</summary>
     public IReadOnlyDictionary<string, SourceInfo> InspectAll(BurnProject project)

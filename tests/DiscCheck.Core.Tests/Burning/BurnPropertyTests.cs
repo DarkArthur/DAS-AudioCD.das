@@ -98,15 +98,28 @@ public class BurnPropertyTests
         {
             Tracks = project.Tracks.Select(t => t with
             {
-                Segments = t.Segments.Select(s => s with { Source = s.Source with { Sha256 = rnd.Next(2) == 0 ? null : new string('a', 64) } }).ToList(),
+                Segments = t.Segments.Select(s => s with
+                {
+                    Source = s.Source with
+                    {
+                        Sha256 = rnd.Next(2) == 0 ? null : new string('a', 64),
+                        // Req. 21.3: a converted Sorgente keeps the original file and the conversion parameters.
+                        ConvertedFrom = rnd.Next(3) == 0 ? null : new SourceConversion(
+                            $@"C:\src\{seed}\orig\{rnd.Next(1000)}.flac", new string('b', 64), "96.000 Hz, 24 bit, 2 canali",
+                            PcmConverter.AlgorithmVersion, rnd.Next(2) == 0 ? "tpdf" : "none", (ulong)rnd.NextInt64(), rnd.Next(100)),
+                    },
+                }).ToList(),
                 Flags = (TrackFlags)rnd.Next(4),
             }).ToList(),
         };
 
-        var withBase = BurnProjectSerializer.Deserialize(BurnProjectSerializer.Serialize(project, $@"C:\src\{seed}"), $@"C:\src\{seed}");
+        string json = BurnProjectSerializer.Serialize(project, $@"C:\src\{seed}");
+        var withBase = BurnProjectSerializer.Deserialize(json, $@"C:\src\{seed}");
         var withoutBase = BurnProjectSerializer.Deserialize(BurnProjectSerializer.Serialize(project));
 
         withBase.Should().BeEquivalentTo(project, o => o.WithStrictOrdering());
         withoutBase.Should().BeEquivalentTo(project, o => o.WithStrictOrdering());
+        bool converted = project.SourceFiles().Any(s => s.ConvertedFrom is not null);
+        json.Should().Contain($"\"schemaVersion\": {(converted ? 2 : 1)}", "a converted Sorgente needs a build that knows the provenance");
     }
 }
