@@ -24,10 +24,29 @@ public partial class MainWindow : Window
         Closing += (_, e) =>
         {
             // A Burn_Job must not be interrupted by closing the window (v2 Requirement 9.2): the user cancels it first.
-            if (viewModel.Burn is not { IsBurning: true }) return;
-            e.Cancel = true;
-            _ = ShowBurnInProgressAsync();
+            if (viewModel.Burn is { IsBurning: true })
+            {
+                e.Cancel = true;
+                _ = ShowBurnInProgressAsync();
+                return;
+            }
+
+            // An unsaved Burn_Project is not lost without a confirmation (v2 Requirement 20.7).
+            if (viewModel.Burn is { HasUnsavedChanges: true } && !_discardConfirmed)
+            {
+                e.Cancel = true;
+                _ = ConfirmCloseAsync();
+            }
         };
+    }
+
+    private bool _discardConfirmed;
+
+    private async Task ConfirmCloseAsync()
+    {
+        if (!await ConfirmDialog.DiscardUnsavedProjectAsync(this, "Chiudere DiscCheck")) return;
+        _discardConfirmed = true;
+        Close();
     }
 
     private async Task ShowBurnInProgressAsync()

@@ -17,8 +17,14 @@ public sealed partial class BurnTrackViewModel(BurnViewModel owner, int index, T
     : ObservableObject
 {
     public int Number => index + 1;
+    public int Index => index;
     public string Length { get; } = length;
     public string Files { get; } = files;
+
+    /// <summary>Selection in the track list, used by remove, move and insertion (v2 Requirement 20).</summary>
+    [ObservableProperty] private bool _isSelected;
+
+    partial void OnIsSelectedChanged(bool value) => owner.OnSelectionChanged();
 
     [ObservableProperty] private string _title = track.Text?.Title ?? string.Empty;
     [ObservableProperty] private string _isrc = track.Isrc ?? string.Empty;
@@ -80,6 +86,7 @@ public sealed partial class BurnViewModel : ObservableObject
     private IReadOnlyDictionary<string, SourceInfo> _sources = new Dictionary<string, SourceInfo>();
     private int? _maxLeadOutLba;
     private bool _loading;
+    private bool _hasUnsavedChanges;
 
     public BurnViewModel(DriveViewModel drives, IScsiTransportFactory transports, SourceProbe probe, StartupInfo startup,
                          AtipTable? atip = null, DriveOperationGate? gate = null, IPowerRequest? power = null)
@@ -111,7 +118,9 @@ public sealed partial class BurnViewModel : ObservableObject
     public ObservableCollection<WriteSpeedOption> WriteSpeeds { get; } = [];
     public ObservableCollection<string> ConfirmationLines { get; } = [];
 
-    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(ReadCapabilitiesCommand))] private bool _isBusy;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ReadCapabilitiesCommand), nameof(RemoveSelectedTracksCommand), nameof(MoveSelectedTrackUpCommand), nameof(MoveSelectedTrackDownCommand))]
+    private bool _isBusy;
     [ObservableProperty] private string? _projectPath;
     [ObservableProperty] private string _projectName = string.Empty;
     [ObservableProperty] private string _mcn = string.Empty;
@@ -122,7 +131,8 @@ public sealed partial class BurnViewModel : ObservableObject
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(PrepareBurnCommand))] private WriteSpeedOption? _selectedWriteSpeed;
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(PrepareBurnCommand))] private bool _isConfirming;
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(PrepareBurnCommand), nameof(CancelBurnCommand), nameof(ReadCapabilitiesCommand))]
+    [NotifyCanExecuteChangedFor(nameof(PrepareBurnCommand), nameof(CancelBurnCommand), nameof(ReadCapabilitiesCommand),
+                                nameof(RemoveSelectedTracksCommand), nameof(MoveSelectedTrackUpCommand), nameof(MoveSelectedTrackDownCommand))]
     private bool _isBurning;
     [ObservableProperty] private string? _burnStepText;
     [ObservableProperty] private double _burnPercent;
@@ -135,7 +145,17 @@ public sealed partial class BurnViewModel : ObservableObject
     public bool HasErrorMessage => !string.IsNullOrEmpty(ErrorMessage);
     public bool HasCapabilities => CapabilityLines.Count > 0;
     public bool HasIssues => Issues.Count > 0;
-    public bool IsIdle => !IsBusy;
+    public bool IsIdle => !IsBusy && !IsBurning;
+
+    /// <summary>The project can be changed: not while files are read nor during a Burn_Job (v2 Requirement 20.8).</summary>
+    public bool CanEdit => IsIdle && HasProject;
+
+    /// <summary>The project has changes not yet saved to a file (v2 Requirement 20.7).</summary>
+    public bool HasUnsavedChanges
+    {
+        get => _hasUnsavedChanges;
+        private set => SetProperty(ref _hasUnsavedChanges, value);
+    }
     public string BurnUnavailable => BurnUnavailableText;
     public bool HasBurnResult => !string.IsNullOrEmpty(BurnResult);
 
@@ -156,7 +176,14 @@ public sealed partial class BurnViewModel : ObservableObject
     partial void OnIsBusyChanged(bool value)
     {
         OnPropertyChanged(nameof(IsIdle));
+        OnPropertyChanged(nameof(CanEdit));
         PrepareBurnCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnIsBurningChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsIdle));
+        OnPropertyChanged(nameof(CanEdit));
     }
 
     partial void OnBurnResultChanged(string? value) => OnPropertyChanged(nameof(HasBurnResult));
@@ -165,6 +192,7 @@ public sealed partial class BurnViewModel : ObservableObject
     {
         if (_loading || _project is null) return;
         _project = _project with { Name = string.IsNullOrWhiteSpace(value) ? null : value.Trim() };
+        HasUnsavedChanges = true;
     }
 
     partial void OnMcnChanged(string value)
@@ -174,6 +202,7 @@ public sealed partial class BurnViewModel : ObservableObject
         {
             Mcn = string.IsNullOrWhiteSpace(value) ? null : MediaCatalogNumber.TryNormalize(value, out var n) ? n : value.Trim(),
         };
+        HasUnsavedChanges = true;
         Revalidate();
     }
 
@@ -243,6 +272,7 @@ public sealed partial class BurnViewModel : ObservableObject
             var json = BurnProjectSerializer.Serialize(project, Path.GetDirectoryName(Path.GetFullPath(path)));
             await File.WriteAllTextAsync(path, json);
             ProjectPath = path;
+            HasUnsavedChanges = false;
             StatusText = $"Progetto salvato in {path}.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -266,6 +296,7 @@ public sealed partial class BurnViewModel : ObservableObject
             _project = project;
             _sources = sources;
             ProjectPath = path;
+            HasUnsavedChanges = path is null;
             ShowProject();
             StatusText = null;
         }
@@ -287,11 +318,121 @@ public sealed partial class BurnViewModel : ObservableObject
         var tracks = _project.Tracks.ToList();
         tracks[index] = change(tracks[index]);
         _project = _project with { Tracks = tracks };
+        HasUnsavedChanges = true;
         Revalidate();
     }
 
-    private void ShowProject()
+    // ---- track list (v2 Requirement 20) ---------------------------------------------------------------------
+
+    /// <summary>Replaces the current project with an empty one, to be filled with <see cref="AddFilesAsync"/>.</summary>
+    public void NewEmptyProject()
     {
+        if (!IsIdle) return;
+        ErrorMessage = null;
+        StatusText = "Progetto vuoto: aggiungi i file FLAC/WAV.";
+        _project = new BurnProject();
+        _sources = new Dictionary<string, SourceInfo>(StringComparer.OrdinalIgnoreCase);
+        ProjectPath = null;
+        HasUnsavedChanges = false;
+        ShowProject();
+    }
+
+    /// <summary>
+    /// Adds files after the last selected track, or at the end (v2 Requirement 20.1-20.2); creates an empty project when
+    /// there is none. Files that cannot be used are reported and not added.
+    /// </summary>
+    public async Task AddFilesAsync(IReadOnlyList<string> paths)
+    {
+        if (!IsIdle || paths.Count == 0) return;
+        IsBusy = true;
+        ErrorMessage = null;
+        StatusText = "Lettura dei file…";
+        try
+        {
+            var (tracks, sources, rejected) = await Task.Run(() => _importer.TracksFor(paths));
+            var project = _project ?? new BurnProject();
+            int position = SelectedIndexes().DefaultIfEmpty(project.Tracks.Count - 1).Max() + 1;
+            string? note = null;
+            if (tracks.Count > 0)
+            {
+                var all = new Dictionary<string, SourceInfo>(_sources, StringComparer.OrdinalIgnoreCase);
+                foreach (var s in sources) all[s.Path] = s;
+                _sources = all;
+                var edit = BurnProjectEditing.Insert(project, position, tracks);
+                _project = edit.Project;
+                HasUnsavedChanges = true;
+                ShowProject(Enumerable.Range(position, tracks.Count));
+                note = Track1Note(edit);
+            }
+            StatusText = $"{TrackCount(tracks.Count, "aggiunt")}.{note}";
+            if (rejected.Count > 0)
+                ErrorMessage = "File non aggiunti: " + string.Join("; ", rejected.Select(r => $"{Path.GetFileName(r.Path)} ({r.Reason})"));
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private bool HasSelection() => CanEdit && Tracks.Any(t => t.IsSelected);
+    private bool HasSingleSelectionAbove() => CanEdit && SelectedIndexes() is [> 0];
+    private bool HasSingleSelectionBelow() => CanEdit && SelectedIndexes() is [var i] && i < Tracks.Count - 1;
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    public void RemoveSelectedTracks()
+    {
+        if (_project is null) return;
+        var selected = SelectedIndexes();
+        var edit = BurnProjectEditing.Remove(_project, selected);
+        _project = edit.Project;
+        HasUnsavedChanges = true;
+        ShowProject();
+        StatusText = $"{TrackCount(selected.Count, "rimoss")}.{Track1Note(edit)}";
+    }
+
+    [RelayCommand(CanExecute = nameof(HasSingleSelectionAbove))]
+    public void MoveSelectedTrackUp()
+    {
+        if (SelectedIndexes() is [var i]) MoveTrack(i, i - 1);
+    }
+
+    [RelayCommand(CanExecute = nameof(HasSingleSelectionBelow))]
+    public void MoveSelectedTrackDown()
+    {
+        if (SelectedIndexes() is [var i]) MoveTrack(i, i + 1);
+    }
+
+    /// <summary>Moves a track (buttons or drag in the list); the moved track stays selected.</summary>
+    public void MoveTrack(int from, int to)
+    {
+        if (!CanEdit || _project is null || from == to
+            || from < 0 || from >= _project.Tracks.Count || to < 0 || to >= _project.Tracks.Count)
+            return;
+        var edit = BurnProjectEditing.Move(_project, from, to);
+        _project = edit.Project;
+        HasUnsavedChanges = true;
+        ShowProject([to]);
+        StatusText = edit.Track1PauseRaised ? Track1Note(edit).TrimStart() : null;
+    }
+
+    internal void OnSelectionChanged()
+    {
+        RemoveSelectedTracksCommand.NotifyCanExecuteChanged();
+        MoveSelectedTrackUpCommand.NotifyCanExecuteChanged();
+        MoveSelectedTrackDownCommand.NotifyCanExecuteChanged();
+    }
+
+    private List<int> SelectedIndexes() => Tracks.Where(t => t.IsSelected).Select(t => t.Index).ToList();
+
+    private static string TrackCount(int n, string participle) => n == 1 ? $"1 traccia {participle}a" : $"{n} tracce {participle}e";
+
+    private static string Track1Note(TrackListEdit edit) => edit.Track1PauseRaised
+        ? " La pausa prima della traccia 1 è stata portata a 2 secondi, il minimo del Red Book."
+        : string.Empty;
+
+    private void ShowProject(IEnumerable<int>? select = null)
+    {
+        var selected = select?.ToHashSet() ?? [];
         _loading = true;
         try
         {
@@ -304,7 +445,10 @@ public sealed partial class BurnViewModel : ObservableObject
                 {
                     var t = project.Tracks[i];
                     Tracks.Add(new BurnTrackViewModel(this, i, t, TrackLength(t),
-                        string.Join(" + ", t.Segments.Select(s => Path.GetFileName(s.Source.Path)).Distinct())));
+                        string.Join(" + ", t.Segments.Select(s => Path.GetFileName(s.Source.Path)).Distinct()))
+                    {
+                        IsSelected = selected.Contains(i),
+                    });
                 }
             }
         }
@@ -313,6 +457,8 @@ public sealed partial class BurnViewModel : ObservableObject
             _loading = false;
         }
         OnPropertyChanged(nameof(HasProject));
+        OnPropertyChanged(nameof(CanEdit));
+        OnSelectionChanged();
         Revalidate();
     }
 

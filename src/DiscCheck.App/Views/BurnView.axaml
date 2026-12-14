@@ -35,11 +35,15 @@
 
       <!-- Project (v2 Requirements 2 and 4) -->
       <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
+        <Button x:Name="NewEmpty" Classes="secondary" Content="Nuovo progetto vuoto" IsEnabled="{Binding IsIdle}" />
         <Button x:Name="NewFromFolder" Classes="secondary" Content="Nuovo da cartella…" IsEnabled="{Binding IsIdle}" />
         <Button x:Name="NewFromCue" Classes="secondary" Content="Nuovo da CUE…" IsEnabled="{Binding IsIdle}" />
         <Button x:Name="OpenProject" Classes="secondary" Content="Apri progetto…" IsEnabled="{Binding IsIdle}" />
-        <Button x:Name="SaveProject" Classes="secondary" Content="Salva progetto…" IsEnabled="{Binding HasProject}" />
+        <Button x:Name="SaveProject" Classes="secondary" Content="Salva progetto…" IsEnabled="{Binding CanEdit}" />
       </StackPanel>
+      <TextBlock Classes="Body" TextWrapping="Wrap" IsVisible="{Binding !HasProject}"
+                 Text="Puoi anche trascinare qui i file FLAC/WAV per creare un progetto."
+                 Foreground="{DynamicResource Das.Brush.TextSecondary}" />
       <TextBlock Classes="Body" Text="{Binding StatusText}" TextWrapping="Wrap"
                  Foreground="{DynamicResource Das.Brush.TextSecondary}" />
 
@@ -55,7 +59,7 @@
       </Border>
 
       <StackPanel Spacing="{DynamicResource Das.Space.2}" IsVisible="{Binding HasProject}">
-        <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
+        <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}" IsEnabled="{Binding CanEdit}">
           <TextBlock Classes="Body" Text="Titolo del disco" VerticalAlignment="Center"
                      Foreground="{DynamicResource Das.Brush.TextSecondary}" />
           <TextBox Text="{Binding ProjectName}" Width="320" />
@@ -66,9 +70,21 @@
         <TextBlock Classes="Body" Text="{Binding Summary}"
                    Foreground="{DynamicResource Das.Brush.Text}" />
 
-        <Border Classes="card">
+        <!-- Track list (v2 Requirement 20) -->
+        <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
+          <Button x:Name="AddFiles" Classes="secondary" Content="Aggiungi file…" IsEnabled="{Binding CanEdit}" />
+          <Button Classes="secondary" Content="Rimuovi" Command="{Binding RemoveSelectedTracksCommand}"
+                  ToolTip.Tip="Rimuove le tracce selezionate (Ctrl+clic o Maiusc+clic per selezionarne più di una)" />
+          <Button Classes="secondary" Content="Su" Command="{Binding MoveSelectedTrackUpCommand}" />
+          <Button Classes="secondary" Content="Giù" Command="{Binding MoveSelectedTrackDownCommand}" />
+          <TextBlock Classes="Body" VerticalAlignment="Center" Margin="8,0,0,0"
+                     Text="Trascina il numero di una traccia per spostarla, o trascina qui altri file."
+                     Foreground="{DynamicResource Das.Brush.TextSecondary}" />
+        </StackPanel>
+
+        <Border Classes="card" IsEnabled="{Binding CanEdit}">
           <StackPanel Spacing="{DynamicResource Das.Space.1}">
-            <Grid ColumnDefinitions="60,280,170,130,90,*">
+            <Grid ColumnDefinitions="60,280,170,130,90,*" Margin="8,0">
               <TextBlock Classes="Body" Grid.Column="0" Text="Traccia" FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
                          Foreground="{DynamicResource Das.Brush.Text}" />
               <TextBlock Classes="Body" Grid.Column="1" Text="Titolo" FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
@@ -82,11 +98,20 @@
               <TextBlock Classes="Body" Grid.Column="5" Text="File" FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
                          Foreground="{DynamicResource Das.Brush.Text}" />
             </Grid>
-            <ItemsControl ItemsSource="{Binding Tracks}">
-              <ItemsControl.ItemTemplate>
+            <ListBox x:Name="TrackList" ItemsSource="{Binding Tracks}" SelectionMode="Multiple"
+                     DragDrop.AllowDrop="True">
+              <ListBox.Styles>
+                <Style Selector="ListBoxItem" x:DataType="vm:BurnTrackViewModel">
+                  <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+                  <Setter Property="Padding" Value="8,2" />
+                </Style>
+              </ListBox.Styles>
+              <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:BurnTrackViewModel">
-                  <Grid ColumnDefinitions="60,280,170,130,90,*" Margin="0,4,0,0">
-                    <TextBlock Classes="Body" Grid.Column="0" Text="{Binding Number}" VerticalAlignment="Center"
+                  <Grid ColumnDefinitions="60,280,170,130,90,*">
+                    <TextBlock Classes="Body TrackHandle" Grid.Column="0" Text="{Binding Number}" VerticalAlignment="Center"
+                               Cursor="SizeNorthSouth"
+                               ToolTip.Tip="Trascina per spostare la traccia"
                                Foreground="{DynamicResource Das.Brush.Text}" />
                     <TextBox Grid.Column="1" Text="{Binding Title}" Margin="0,0,8,0" />
                     <TextBox Grid.Column="2" Text="{Binding Isrc}" Watermark="CC-XXX-YY-NNNNN" Margin="0,0,8,0" />
@@ -99,8 +124,8 @@
                                Foreground="{DynamicResource Das.Brush.TextSecondary}" />
                   </Grid>
                 </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+              </ListBox.ItemTemplate>
+            </ListBox>
           </StackPanel>
         </Border>
 

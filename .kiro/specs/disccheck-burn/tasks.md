@@ -74,10 +74,11 @@ Regole trasversali:
     - _Requirements: 12.1, 12.2, 12.4_
   - [ ] 3.5 Test hardware con `DISCCHECK_HW_BURN=1`: scrittura reale sul DH16AFSH di un progetto senza ISRC/MCN/CD-Text, TOC letta uguale alla prevista, verifica identica sullo stesso Drive (o su un secondo Drive, se disponibile)
     - _Requirements: 7.5, 17.4, 19.3_
-  - [ ] 3.6 `BurnProjectEditing` (Insert, Remove, Move, pausa della nuova traccia 1) nel Core e Property 16
+  - [x] 3.6 `BurnProjectEditing` (Insert, Remove, Move, pausa della nuova traccia 1) nel Core e Property 16
     - _Requirements: 20.4, 20.5, 20.6_
-  - [ ] 3.7 Vista Masterizza: "Nuovo progetto vuoto", "Aggiungi file…" (selezione multipla e trascinamento), "Rimuovi", "Su"/"Giù" e trascinamento delle righe; lettura e SHA-256 in background; conferma per modifiche non salvate; modifiche disabilitate durante il Burn_Job
+  - [x] 3.7 Vista Masterizza: "Nuovo progetto vuoto", "Aggiungi file…" (selezione multipla e trascinamento), "Rimuovi", "Su"/"Giù" e trascinamento delle righe; lettura e SHA-256 in background; conferma per modifiche non salvate; modifiche disabilitate durante il Burn_Job
     - _Requirements: 4.1, 20.1-20.3, 20.7, 20.8_
+    - Fatto il 2026-12-14 con test del ViewModel; selezione, trascinamento delle righe e dei file da Esplora risorse da provare a mano nell'app.
   - [ ] 3.8 Rendere visibile la vista Masterizza nelle release (rimuovere il vincolo `burnPreview`) e chiudere B3 con un commit che porta `Release-As: 2.0.0`
     - _Requirements: 1.5, 19.8_
   - [ ] 3.9 Checkpoint B3: condizioni del Requirement 19.3

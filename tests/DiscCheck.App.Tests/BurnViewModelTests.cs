@@ -229,6 +229,120 @@ public sealed class BurnViewModelTests : IDisposable
         power.DidNotReceive().Acquire();
     }
 
+    // ---- track list (v2 Requirement 20) ----------------------------------------------------------------------
+
+    private string PathOf(string name) => Path.Combine(_dir, name);
+
+    [Fact]
+    public async Task AddFiles_ToAnEmptyProject_SortsThem_HashesThem_AndRejectsUnusableFiles()
+    {
+        Wav("b.wav", 588 * 400);
+        Wav("a.wav", 588 * 400);
+        File.WriteAllText(PathOf("note.txt"), "x");
+        File.WriteAllText(PathOf("broken.wav"), "not a wav");
+        var (vm, _, _) = Create();
+        vm.NewEmptyProject();
+        vm.HasUnsavedChanges.Should().BeFalse();
+
+        await vm.AddFilesAsync([PathOf("b.wav"), PathOf("note.txt"), PathOf("a.wav"), PathOf("broken.wav")]);
+
+        vm.Tracks.Select(t => t.Title).Should().Equal("a", "b");
+        vm.Tracks[0].PauseSeconds.Should().Be(2);
+        vm.Tracks[1].PauseSeconds.Should().Be(0);
+        vm.Project!.Tracks.Should().OnlyContain(t => t.Segments[0].Source.Sha256 != null);
+        vm.ErrorMessage.Should().Contain("note.txt").And.Contain("broken.wav");
+        vm.StatusText.Should().StartWith("2 tracce aggiunte.");
+        vm.HasUnsavedChanges.Should().BeTrue();
+        vm.Issues.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AddFiles_WithoutAProject_CreatesOne_AndInsertsAfterTheSelection()
+    {
+        Wav("01.wav", 588 * 400);
+        Wav("02.wav", 588 * 400);
+        Wav("x.wav", 588 * 400);
+        var (vm, _, _) = Create();
+
+        await vm.AddFilesAsync([PathOf("01.wav"), PathOf("02.wav")]);
+        vm.HasProject.Should().BeTrue();
+        vm.Tracks.Should().OnlyContain(t => t.IsSelected, "the added tracks are selected");
+        vm.Tracks[1].IsSelected = false;
+        await vm.AddFilesAsync([PathOf("x.wav")]);
+
+        vm.Tracks.Select(t => t.Title).Should().Equal("01", "x", "02");
+        vm.Tracks.Single(t => t.IsSelected).Title.Should().Be("x", "the added tracks are selected");
+    }
+
+    [Fact]
+    public async Task MoveAndRemove_FollowTheSelection_AndKeepTrack1Valid()
+    {
+        Wav("01.wav", 588 * 400);
+        Wav("02.wav", 588 * 400);
+        Wav("03.wav", 588 * 400);
+        var (vm, _, _) = Create();
+        await vm.ImportFolderAsync(_dir);
+
+        vm.MoveSelectedTrackUpCommand.CanExecute(null).Should().BeFalse("nothing is selected");
+        vm.Tracks[2].IsSelected = true;
+        vm.MoveSelectedTrackDownCommand.CanExecute(null).Should().BeFalse("the last track cannot go down");
+        vm.MoveSelectedTrackUp();
+        vm.MoveSelectedTrackUp();
+
+        vm.Tracks.Select(t => t.Title).Should().Equal("03", "01", "02");
+        vm.Tracks[0].IsSelected.Should().BeTrue();
+        vm.Tracks.Select(t => t.PauseSeconds).Should().Equal(2, 2, 0);
+        vm.StatusText.Should().Contain("2 secondi");
+        vm.Issues.Should().BeEmpty();
+
+        vm.Tracks[1].IsSelected = true;
+        vm.MoveSelectedTrackUpCommand.CanExecute(null).Should().BeFalse("two tracks are selected");
+        vm.RemoveSelectedTracks();
+
+        vm.Tracks.Select(t => t.Title).Should().Equal("02");
+        vm.Tracks[0].PauseSeconds.Should().Be(2);
+        vm.StatusText.Should().StartWith("2 tracce rimosse.");
+        vm.RemoveSelectedTracksCommand.CanExecute(null).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task MoveTrack_ByDrag_IgnoresInvalidPositions()
+    {
+        Wav("01.wav", 588 * 400);
+        Wav("02.wav", 588 * 400);
+        var (vm, _, _) = Create();
+        await vm.ImportFolderAsync(_dir);
+        var before = vm.Project;
+
+        vm.MoveTrack(0, 5);
+        vm.MoveTrack(-1, 0);
+        vm.MoveTrack(1, 1);
+        vm.Project.Should().BeSameAs(before);
+
+        vm.MoveTrack(1, 0);
+        vm.Tracks.Select(t => t.Title).Should().Equal("02", "01");
+    }
+
+    [Fact]
+    public async Task UnsavedChanges_AreTracked_UntilTheProjectIsSaved()
+    {
+        Wav("01.wav", 588 * 400);
+        var (vm, _, _) = Create();
+        await vm.ImportFolderAsync(_dir);
+        vm.HasUnsavedChanges.Should().BeTrue("an imported project has not been saved yet");
+
+        var path = PathOf("p" + BurnProjectSerializer.FileExtension);
+        await vm.SaveProjectAsync(path);
+        vm.HasUnsavedChanges.Should().BeFalse();
+
+        vm.Tracks[0].Title = "Altro";
+        vm.HasUnsavedChanges.Should().BeTrue();
+
+        var (other, _, _) = Create();
+        await other.OpenProjectAsync(path);
+        other.HasUnsavedChanges.Should().BeFalse("an opened project matches its file");
+    }
+
     [Fact]
     public async Task EditingTheProject_DuringConfirmation_CancelsIt()
     {

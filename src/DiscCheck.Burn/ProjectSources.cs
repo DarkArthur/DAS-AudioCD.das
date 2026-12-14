@@ -98,17 +98,49 @@ public sealed class ProjectImporter(SourceProbe probe)
             .ThenBy(f => f, StringComparer.Ordinal)
             .ToList();
 
-        var project = new BurnProject
-        {
-            Name = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)),
-            Tracks = files.Select((f, i) => new TrackSpec
-            {
-                Segments = [new SourceSegment(new SourceRef(f, null))],
-                SilencePregapFrames = i == 0 ? RedBook.Track1PregapFrames : 0,
-                Text = new CdTextFields(Title: Path.GetFileNameWithoutExtension(f)),
-            }).ToList(),
-        };
+        var empty = new BurnProject { Name = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)) };
+        var project = BurnProjectEditing.Insert(empty, 0, files.Select(f => BurnProjectEditing.TrackFor(new SourceRef(f, null))).ToList()).Project;
         return SourceProbe.WithHashes(project);
+    }
+
+    /// <summary>
+    /// Tracks for files added to a project (v2 Requirement 20.1-20.2): supported files in ascending alphabetical order of
+    /// their names, each with its SHA-256; files that are missing, unreadable or of an unsupported format are returned
+    /// apart with the reason and are not added.
+    /// </summary>
+    public (IReadOnlyList<TrackSpec> Tracks, IReadOnlyList<SourceInfo> Sources, IReadOnlyList<(string Path, string Reason)> Rejected) TracksFor(IEnumerable<string> paths)
+    {
+        var tracks = new List<TrackSpec>();
+        var sources = new List<SourceInfo>();
+        var rejected = new List<(string, string)>();
+        foreach (var path in paths.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase)
+                                  .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase).ThenBy(p => p, StringComparer.Ordinal))
+        {
+            if (!SourceProbe.AudioExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+            {
+                rejected.Add((path, "estensione non supportata (solo FLAC e WAV)"));
+                continue;
+            }
+            var info = probe.Inspect(path);
+            if (info.Error is not null)
+            {
+                rejected.Add((path, info.Error));
+                continue;
+            }
+            string hash;
+            try
+            {
+                hash = SourceProbe.Sha256(path);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                rejected.Add((path, e.Message));
+                continue;
+            }
+            tracks.Add(BurnProjectEditing.TrackFor(new SourceRef(path, hash)));
+            sources.Add(info);
+        }
+        return (tracks, sources, rejected);
     }
 
     /// <exception cref="CueSheetException">The CUE sheet is malformed or references a file that cannot be read.</exception>
