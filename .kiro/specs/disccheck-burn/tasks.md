@@ -112,18 +112,19 @@ Regole trasversali:
 - [ ] 7. B7: Conversione esplicita della Sorgente _(aggiunta il 2026-12-14; richiede solo B3, Requirement 19.7)_
   - [x] 7.1 Risolvere la decisione D10 in `docs/decisions.md`
     - _Requirements: 18.2, 21_
-  - [ ] 7.2 `ConversionPlan` e messaggio di RB-FMT con la conversione disponibile
+  - [x] 7.2 `ConversionPlan` e messaggio di RB-FMT con la conversione disponibile
     - _Requirements: 5.2, 21.1, 21.2_
   - [x] 7.3 `SampleRateConverter` (polifase a blocchi), test sulla risposta del filtro (banda passante, attenuazione, ritardo nullo) e Property 18
     - _Requirements: 21.4, 21.11_
   - [x] 7.4 `TpdfDither`, `ChannelMapper`, conteggio dei campioni limitati e Property 17
     - _Requirements: 21.5-21.7, 21.10_
-  - [ ] 7.5 Estensione della lettura della Sorgente a 8/24/32 bit interi e 32 bit float (WAV) e a 32-192 kHz, senza cambiare il comportamento della verifica della v1
+  - [x] 7.5 Estensione della lettura della Sorgente a 8/24/32 bit interi e 32 bit float (WAV) e a 32-192 kHz, senza cambiare il comportamento della verifica della v1
     - _Requirements: 1.3, 21.1_
-  - [ ] 7.6 `SourceConverter` in Burn (file temporaneo, rinomina a conversione riuscita, spazio libero, annullamento) e `convertedFrom` nel file di progetto con `schemaVersion` 2; aggiornare Property 13
+  - [x] 7.6 `SourceConverter` in Burn (file temporaneo, rinomina a conversione riuscita, spazio libero, annullamento) e `convertedFrom` nel file di progetto con `schemaVersion` 2; aggiornare Property 13
     - _Requirements: 4.7, 21.3, 21.8, 21.9_
-  - [ ] 7.7 Vista Masterizza: proposta di conversione per i file con RB-FMT, riepilogo e conferma, avanzamento, avvisi sui campioni limitati; tracce convertite nel riepilogo del Burn_Job
+  - [x] 7.7 Vista Masterizza: proposta di conversione per i file con RB-FMT, riepilogo e conferma, avanzamento, avvisi sui campioni limitati; tracce convertite nel riepilogo del Burn_Job
     - _Requirements: 21.2, 21.7, 21.8, 21.12_
+    - Fatto il 2026-12-14 con test del ViewModel: «Converti…», riepilogo con cartella scelta o predefinita, avanzamento e annullamento, avviso RB-CLIP, tracce convertite nella conferma; all'apertura del progetto la conversione mancante viene riproposta con lo stesso seme (Req. 21.9). L'archivio dei Burn_Job non salva il progetto: le tracce convertite sono nella conferma e nel file di progetto. Da provare a mano nell'app.
   - [ ] 7.8 Test hardware con `DISCCHECK_HW_BURN=1`: masterizzazione di un progetto con una traccia convertita da 24 bit / 96 kHz e verifica bit-perfect identica contro il file convertito
     - _Requirements: 19.9, 21.12_
   - [ ] 7.9 Checkpoint B7: condizioni del Requirement 19.9

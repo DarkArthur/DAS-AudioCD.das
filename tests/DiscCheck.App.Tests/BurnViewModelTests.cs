@@ -417,4 +417,172 @@ public sealed class BurnViewModelTests : IDisposable
 
         vm.IsConfirming.Should().BeFalse();
     }
+
+    // ---- conversion of the Sorgente (v2 Requirement 21) ---------------------------------------------------------
+
+    /// <summary>A 48 kHz / 24-bit stereo WAV with a low tone.</summary>
+    private void Wav24At48k(string name, int frames)
+    {
+        using var w = new BinaryWriter(File.Create(Path.Combine(_dir, name)));
+        w.Write(Encoding.ASCII.GetBytes("RIFF"));
+        w.Write(36 + frames * 6);
+        w.Write(Encoding.ASCII.GetBytes("WAVEfmt "));
+        w.Write(16);
+        w.Write((short)1);
+        w.Write((short)2);
+        w.Write(48000);
+        w.Write(48000 * 6);
+        w.Write((short)6);
+        w.Write((short)24);
+        w.Write(Encoding.ASCII.GetBytes("data"));
+        w.Write(frames * 6);
+        for (int i = 0; i < frames; i++)
+        {
+            int v = (int)(1_000_000 * Math.Sin(2 * Math.PI * 440 * i / 48000));
+            for (int c = 0; c < 2; c++)
+            {
+                w.Write((byte)v);
+                w.Write((byte)(v >> 8));
+                w.Write((byte)(v >> 16));
+            }
+        }
+    }
+
+    private async Task<BurnViewModel> ConvertedProject()
+    {
+        Wav24At48k("hi.wav", 48000 * 5);
+        var (vm, _, _) = Create();
+        await vm.ImportFolderAsync(_dir);
+        vm.PrepareConversion();
+        await vm.ConfirmConversionAsync();
+        return vm;
+    }
+
+    [Fact]
+    public async Task Convert_ShowsTheSummary_ThenReplacesTheSource_AndRecordsWhereItComesFrom()
+    {
+        Wav24At48k("hi.wav", 48000 * 5);
+        string original = SourceProbe.Sha256(PathOf("hi.wav"));
+        var (vm, _, _) = Create();
+        await vm.ImportFolderAsync(_dir);
+
+        vm.Issues.Should().ContainSingle(i => i.Rule == RedBookValidator.RuleFormat).Which.Message.Should().Contain("Converti");
+        vm.CanConvert.Should().BeTrue();
+        vm.PrepareConversion();
+
+        vm.IsConfirmingConversion.Should().BeTrue();
+        vm.IsReconversion.Should().BeFalse();
+        vm.ConversionLines.Should().Contain(l => l.StartsWith("hi.wav: 48.000 Hz, 24 bit, 2 canali → ") && l.Contains("dither"));
+        vm.ConversionLines.Should().Contain(l => l.Contains(SourceConverter.DefaultFolderName));
+        File.Exists(Path.Combine(_dir, SourceConverter.DefaultFolderName, "hi.wav")).Should().BeFalse("nothing is converted before the confirmation");
+
+        await vm.ConfirmConversionAsync();
+
+        vm.ErrorMessage.Should().BeNull();
+        vm.IsConverting.Should().BeFalse();
+        vm.Issues.Where(i => i.IsError).Should().BeEmpty();
+        vm.CanConvert.Should().BeFalse();
+        vm.HasUnsavedChanges.Should().BeTrue();
+        vm.StatusText.Should().Contain("1 file convertito");
+        var source = vm.Project!.Tracks[0].Segments[0].Source;
+        source.Path.Should().Be(Path.Combine(_dir, SourceConverter.DefaultFolderName, "hi.wav"));
+        source.Sha256.Should().Be(SourceProbe.Sha256(source.Path));
+        source.ConvertedFrom!.Path.Should().Be(PathOf("hi.wav"));
+        source.ConvertedFrom.Sha256.Should().Be(original);
+        source.ConvertedFrom.Format.Should().Be("48.000 Hz, 24 bit, 2 canali");
+        SourceProbe.Sha256(PathOf("hi.wav")).Should().Be(original, "the original file is never modified");
+        vm.Tracks[0].Length.Should().Be("0:05");
+    }
+
+    [Fact]
+    public async Task Convert_ToAChosenFolder_AndCancelledSummary_ConvertsNothing()
+    {
+        Wav24At48k("hi.wav", 48000 * 5);
+        var (vm, _, _) = Create();
+        await vm.ImportFolderAsync(_dir);
+        vm.PrepareConversion();
+        vm.CancelConversion();
+        vm.IsConfirmingConversion.Should().BeFalse();
+        vm.ErrorMessage.Should().BeNull();
+
+        vm.PrepareConversion();
+        vm.ConversionFolder = PathOf("out");
+        vm.ConversionLines.Should().Contain($"Destinazione: {PathOf("out")}");
+        await vm.ConfirmConversionAsync();
+
+        vm.Project!.Tracks[0].Segments[0].Source.Path.Should().Be(Path.Combine(PathOf("out"), "hi.wav"));
+    }
+
+    [Fact]
+    public async Task ReopenedProject_WithAMissingConvertedFile_OffersTheSameConversion_AndGetsTheSameFile()
+    {
+        var vm = await ConvertedProject();
+        var path = PathOf("p" + BurnProjectSerializer.FileExtension);
+        await vm.SaveProjectAsync(path);
+        var saved = vm.Project;
+        File.Delete(Path.Combine(_dir, SourceConverter.DefaultFolderName, "hi.wav"));
+        var (other, _, _) = Create();
+
+        await other.OpenProjectAsync(path);
+
+        other.HasProject.Should().BeFalse();
+        other.IsConfirmingConversion.Should().BeTrue();
+        other.IsReconversion.Should().BeTrue();
+        other.ConversionLines.Should().Contain(l => l.Contains("seme"));
+
+        await other.ConfirmConversionAsync();
+
+        other.ErrorMessage.Should().BeNull();
+        other.Project.Should().BeEquivalentTo(saved);
+        other.HasUnsavedChanges.Should().BeFalse();
+        other.StatusText.Should().Contain("identici");
+    }
+
+    [Fact]
+    public async Task ReopenedProject_RefusedReconversion_DoesNotOpen()
+    {
+        var vm = await ConvertedProject();
+        var path = PathOf("p" + BurnProjectSerializer.FileExtension);
+        await vm.SaveProjectAsync(path);
+        File.AppendAllText(Path.Combine(_dir, SourceConverter.DefaultFolderName, "hi.wav"), "x");
+        var (other, _, _) = Create();
+
+        await other.OpenProjectAsync(path);
+        other.CancelConversion();
+
+        other.HasProject.Should().BeFalse();
+        other.ErrorMessage.Should().Contain("non è stato aperto");
+    }
+
+    [Fact]
+    public async Task ReopenedProject_WithTheOriginalChangedToo_IsRefused()
+    {
+        var vm = await ConvertedProject();
+        var path = PathOf("p" + BurnProjectSerializer.FileExtension);
+        await vm.SaveProjectAsync(path);
+        File.Delete(Path.Combine(_dir, SourceConverter.DefaultFolderName, "hi.wav"));
+        File.AppendAllText(PathOf("hi.wav"), "x");
+        var (other, _, _) = Create();
+
+        await other.OpenProjectAsync(path);
+
+        other.IsConfirmingConversion.Should().BeFalse();
+        other.ErrorMessage.Should().Contain("hi.wav");
+    }
+
+    [Fact]
+    public async Task ReopenedProject_WithOnlyTheOriginalChanged_OpensWithANote()
+    {
+        var vm = await ConvertedProject();
+        var path = PathOf("p" + BurnProjectSerializer.FileExtension);
+        await vm.SaveProjectAsync(path);
+        File.AppendAllText(PathOf("hi.wav"), "x");
+        var (other, _, _) = Create();
+
+        await other.OpenProjectAsync(path);
+
+        other.ErrorMessage.Should().BeNull();
+        other.HasProject.Should().BeTrue();
+        other.StatusText.Should().Contain("non potrà essere ripetuta");
+    }
 }

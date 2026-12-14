@@ -24,7 +24,7 @@ public partial class MainWindow : Window
         Closing += (_, e) =>
         {
             // A Burn_Job must not be interrupted by closing the window (v2 Requirement 9.2): the user cancels it first.
-            if (viewModel.Burn is { IsBurning: true } or { IsChecking: true })
+            if (viewModel.Burn is { IsBurning: true } or { IsChecking: true } or { IsConverting: true })
             {
                 e.Cancel = true;
                 _ = ShowBurnInProgressAsync();
@@ -71,7 +71,7 @@ public partial class MainWindow : Window
                 {
                     new TextBlock
                     {
-                        Text = "Una masterizzazione, o un controllo del disco appena masterizzato, è in corso. Annullalo dalla vista Masterizza e attendi la fine prima di chiudere DiscCheck.",
+                        Text = "Una masterizzazione, un controllo del disco appena masterizzato o una conversione di file è in corso. Annullalo dalla vista Masterizza e attendi la fine prima di chiudere DiscCheck.",
                         TextWrapping = Avalonia.Media.TextWrapping.Wrap,
                     },
                     ok,

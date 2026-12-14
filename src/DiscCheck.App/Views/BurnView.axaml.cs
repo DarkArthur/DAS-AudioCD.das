@@ -37,6 +37,11 @@ public partial class BurnView : UserControl
         EraseQuick.Click += async (_, _) => await EraseAsync(BlankType.Minimal);
         EraseFull.Click += async (_, _) => await EraseAsync(BlankType.Full);
         CancelBurn.Click += async (_, _) => await CancelBurnAsync();
+        ChooseConversionFolder.Click += async (_, _) => await PickConversionFolderAsync();
+        DefaultConversionFolder.Click += (_, _) =>
+        {
+            if (DataContext is BurnViewModel vm) vm.ConversionFolder = null;
+        };
 
         // Files dropped anywhere on the view; tracks dragged by their number inside the list (v2 Requirement 20.1, 20.3).
         DragDrop.SetAllowDrop(this, true);
@@ -83,6 +88,16 @@ public partial class BurnView : UserControl
             new FolderPickerOpenOptions { Title = "Cartella con i file FLAC/WAV", AllowMultiple = false });
         if (folders.Count > 0 && folders[0].TryGetLocalPath() is { } path)
             await vm.ImportFolderAsync(path);
+    }
+
+    /// <summary>Destination of the converted files (v2 Requirement 21.3).</summary>
+    private async Task PickConversionFolderAsync()
+    {
+        if (TopLevel.GetTopLevel(this) is not { } top || DataContext is not BurnViewModel vm) return;
+        var folders = await top.StorageProvider.OpenFolderPickerAsync(
+            new FolderPickerOpenOptions { Title = "Cartella per i file convertiti", AllowMultiple = false });
+        if (folders.Count > 0 && folders[0].TryGetLocalPath() is { } path)
+            vm.ConversionFolder = path;
     }
 
     private async Task PickCueAsync()

@@ -63,6 +63,23 @@ public class BurnProjectEditingTests
         result.Tracks[1].Segments.Should().Equal(new SourceSegment(other), new SourceSegment(converted, 1000));
         result.SchemaVersion.Should().Be(2);
         project.SchemaVersion.Should().Be(1);
+        BurnJobFormat.ConvertedTracks(result).Should().Equal("1 (da 96.000 Hz, 24 bit, 2 canali)", "2 (da 96.000 Hz, 24 bit, 2 canali)");
+        BurnJobFormat.ConvertedTracks(project).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ConvertedFileWithLimitedSamples_IsAWarning()
+    {
+        var conversion = new SourceConversion(@"C:\a\x.flac", "aa", "96.000 Hz, 24 bit, 2 canali", PcmConverter.AlgorithmVersion, "tpdf", 1, 12);
+        var source = new SourceRef(@"C:\a\x.wav", "bb", conversion);
+        var project = new BurnProject { Tracks = [new TrackSpec { SilencePregapFrames = 150, Segments = [new SourceSegment(source)] }] };
+        var sources = new Dictionary<string, SourceInfo> { [source.Path] = new(source.Path, 588 * 400, new PcmFormat(44100, 2, 16)) };
+
+        var result = RedBookValidator.Validate(project, sources, null);
+
+        result.Errors.Should().BeEmpty();
+        result.Warnings.Should().ContainSingle(i => i.RuleId == RedBookValidator.RuleClipped && i.Track == 1)
+              .Which.Message.Should().Contain("12 campioni");
     }
 
     [Fact]

@@ -15,6 +15,13 @@ public sealed record ConvertedSource(string OutputPath, string OutputSha256, Sou
     public SourceRef Reference => new(OutputPath, OutputSha256, Provenance);
 }
 
+/// <summary>Result of <see cref="SourceConverter.Check"/>.</summary>
+/// <param name="Changed">Files missing or changed that cannot be produced again: the project cannot be used as it is.</param>
+/// <param name="Reconvertible">Converted files missing or changed whose original is unchanged: the conversion can be repeated.</param>
+/// <param name="OriginalChanged">Converted files whose original is missing or changed: the conversion can no longer be repeated.</param>
+public sealed record ProjectFileCheck(IReadOnlyList<string> Changed, IReadOnlyList<SourceRef> Reconvertible,
+                                      IReadOnlyList<SourceRef> OriginalChanged);
+
 /// <summary>
 /// Explicit conversion of a Sorgente file to WAV PCM 16 bit / 44.100 Hz / stereo (v2 Requirement 21.2-21.3, 21.7-21.8):
 /// the file is decoded with <see cref="SourceProbe.OpenSource"/>, converted block by block by the pure
@@ -98,6 +105,44 @@ public sealed class SourceConverter(SourceProbe probe)
         var provenance = new SourceConversion(sourcePath, sourceSha, format.Describe(), PcmConverter.AlgorithmVersion,
             plan.Dither ? "tpdf" : "none", usedSeed, converter.ClippedSamples);
         return new ConvertedSource(output, SourceProbe.Sha256(output), provenance);
+    }
+
+    /// <summary>
+    /// Repeats the recorded conversion of <paramref name="converted"/> (v2 Requirement 21.9): same original file, same seed,
+    /// into the folder of the converted file.
+    /// </summary>
+    public ConvertedSource Reconvert(SourceRef converted, IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        var from = converted.ConvertedFrom ?? throw new ArgumentException("Il file non deriva da una conversione.", nameof(converted));
+        return Convert(from.Path, Path.GetDirectoryName(Path.GetFullPath(converted.Path))!, progress, ct, from.Seed);
+    }
+
+    /// <summary>
+    /// Checks the SHA-256 of the Sorgente files of a project and of the originals of the converted ones (v2 Requirements 4.7,
+    /// 21.9).
+    /// </summary>
+    public static ProjectFileCheck Check(BurnProject project)
+    {
+        List<string> changed = [];
+        List<SourceRef> reconvertible = [];
+        List<SourceRef> originalChanged = [];
+        foreach (var s in project.SourceFiles())
+        {
+            bool ok = Matches(s.Path, s.Sha256);
+            bool originalOk = s.ConvertedFrom is { } c && Matches(c.Path, c.Sha256);
+            if (s.ConvertedFrom is not null && !originalOk) originalChanged.Add(s);
+            if (ok) continue;
+            if (originalOk) reconvertible.Add(s);
+            else changed.Add(s.Path);
+        }
+        return new ProjectFileCheck(changed, reconvertible, originalChanged);
+    }
+
+    private static bool Matches(string path, string? sha)
+    {
+        if (sha is null) return true;
+        try { return File.Exists(path) && string.Equals(SourceProbe.Sha256(path), sha, StringComparison.OrdinalIgnoreCase); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
     private static long WriteWav(string path, SourcePcmStream input, PcmConverter converter, IProgress<double>? progress, CancellationToken ct)

@@ -60,6 +60,43 @@
         </StackPanel>
       </Border>
 
+      <!-- Explicit conversion of the Sorgente (v2 Requirement 21) -->
+      <Border Classes="card" IsVisible="{Binding IsConfirmingConversion}"
+              Background="{DynamicResource Das.Brush.Status.WarnSurface}"
+              BorderBrush="{DynamicResource Das.Brush.Status.Warn}">
+        <StackPanel Spacing="{DynamicResource Das.Space.2}">
+          <TextBlock Classes="Body" Text="Conferma la conversione in 16 bit / 44.100 Hz stereo" IsVisible="{Binding !IsReconversion}"
+                     FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                     Foreground="{DynamicResource Das.Brush.Text}" />
+          <TextBlock Classes="Body" Text="Ripetere la conversione dei file del progetto?" IsVisible="{Binding IsReconversion}"
+                     FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                     Foreground="{DynamicResource Das.Brush.Text}" />
+          <ItemsControl ItemsSource="{Binding ConversionLines}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <TextBlock Classes="Body" Text="{Binding}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource Das.Brush.Text}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}" IsVisible="{Binding !IsReconversion}">
+            <Button x:Name="ChooseConversionFolder" Classes="secondary" Content="Scegli cartella…" />
+            <Button x:Name="DefaultConversionFolder" Classes="secondary" Content="Cartella predefinita"
+                    IsEnabled="{Binding ConversionFolder, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
+            <Button Classes="primary" Content="Converti" Command="{Binding ConfirmConversionCommand}" />
+            <Button Classes="secondary" Content="Annulla" Command="{Binding CancelConversionCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <StackPanel Spacing="{DynamicResource Das.Space.1}" IsVisible="{Binding IsConverting}">
+        <TextBlock Classes="Body" Text="{Binding ConversionText}" FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                   Foreground="{DynamicResource Das.Brush.Text}" />
+        <ProgressBar Minimum="0" Maximum="100" Value="{Binding ConversionPercent}" Height="8" />
+        <Button Classes="secondary" Content="Annulla conversione" Command="{Binding CancelConversionCommand}" />
+      </StackPanel>
+
       <StackPanel Spacing="{DynamicResource Das.Space.2}" IsVisible="{Binding HasProject}">
         <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}" IsEnabled="{Binding CanEdit}">
           <TextBlock Classes="Body" Text="Titolo del disco" VerticalAlignment="Center"
@@ -79,6 +116,9 @@
                   ToolTip.Tip="Rimuove le tracce selezionate (Ctrl+clic o Maiusc+clic per selezionarne più di una)" />
           <Button Classes="secondary" Content="Su" Command="{Binding MoveSelectedTrackUpCommand}" />
           <Button Classes="secondary" Content="Giù" Command="{Binding MoveSelectedTrackDownCommand}" />
+          <Button Classes="secondary" Content="Converti…" Command="{Binding PrepareConversionCommand}"
+                  IsVisible="{Binding CanConvert}"
+                  ToolTip.Tip="Converte in 16 bit / 44.100 Hz stereo i file in alta risoluzione, a 48 kHz o mono, in nuovi file" />
           <TextBlock Classes="Body" VerticalAlignment="Center" Margin="8,0,0,0"
                      Text="Trascina il numero di una traccia per spostarla, o trascina qui altri file."
                      Foreground="{DynamicResource Das.Brush.TextSecondary}" />

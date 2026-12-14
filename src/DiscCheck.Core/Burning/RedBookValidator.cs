@@ -45,6 +45,9 @@ public static class RedBookValidator
     public const string RuleHtoa = "RB-HTOA";
     public const string RuleEmphasis = "RB-EMPH";
 
+    /// <summary>Warning: a converted Sorgente file had samples limited to full scale (v2 Requirement 21.7).</summary>
+    public const string RuleClipped = "RB-CLIP";
+
     /// <param name="sources">Sorgente files by path (case-insensitive lookup is the caller's choice of dictionary).</param>
     /// <param name="maxLeadOutLba">Last possible start of the lead-out of the inserted medium (ATIP), or null if unknown.</param>
     public static ValidationResult Validate(BurnProject project, IReadOnlyDictionary<string, SourceInfo> sources, int? maxLeadOutLba)
@@ -156,6 +159,10 @@ public static class RedBookValidator
             }
             if (t.Flags.HasFlag(TrackFlags.PreEmphasis))
                 issues.Add(Warning(no, RuleEmphasis, "Pre-enfasi attiva: il lettore applicherà la de-enfasi."));
+            foreach (var c in t.Segments.Select(s => s.Source).DistinctBy(s => s.Path, StringComparer.OrdinalIgnoreCase)
+                                .Where(s => s.ConvertedFrom is { ClippedSamples: > 0 }))
+                issues.Add(Warning(no, RuleClipped,
+                    $"{Path.GetFileName(c.Path)}: la conversione ha limitato al fondo scala {c.ConvertedFrom!.ClippedSamples} campioni (picchi tra un campione e l'altro). Il guadagno non è stato cambiato."));
             CheckText(no, t.Text, issues);
         }
     }

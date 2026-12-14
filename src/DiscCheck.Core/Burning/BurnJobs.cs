@@ -31,6 +31,17 @@ public static class BurnJobFormat
     public const double KBpsPerX = 176.4;
 
     public static double SpeedX(int kBps) => Math.Round(kBps / KBpsPerX, 1);
+
+    /// <summary>
+    /// The tracks whose audio comes from converted files, with the original formats (v2 Requirement 21.12), for example
+    /// "2 (da 96.000 Hz, 24 bit, 2 canali)"; empty when no file was converted.
+    /// </summary>
+    public static IReadOnlyList<string> ConvertedTracks(BurnProject project) =>
+        project.Tracks
+            .Select((t, i) => (No: i + 1, Formats: t.Segments.Select(s => s.Source.ConvertedFrom?.Format).OfType<string>().Distinct().ToList()))
+            .Where(x => x.Formats.Count > 0)
+            .Select(x => $"{x.No} (da {string.Join(" + ", x.Formats)})")
+            .ToList();
 }
 
 /// <summary>Row of <c>burn_tracks</c>: the layout actually written (v2 Requirement 16.1).</summary>

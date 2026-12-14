@@ -74,6 +74,7 @@ public sealed partial class BurnViewModel : ObservableObject
     private readonly PostBurnChecks? _checks;
     private readonly IScsiTransportFactory _transports;
     private readonly ProjectImporter _importer;
+    private readonly SourceConverter _converter;
     private readonly SourceProbe _probe;
     private readonly AtipTable? _atip;
     private readonly DriveOperationGate? _gate;
@@ -111,6 +112,7 @@ public sealed partial class BurnViewModel : ObservableObject
         _transports = transports;
         _probe = probe;
         _importer = new ProjectImporter(probe);
+        _converter = new SourceConverter(probe);
         _atip = atip;
         _gate = gate;
         _power = power;
@@ -275,6 +277,7 @@ public sealed partial class BurnViewModel : ObservableObject
         OnPropertyChanged(nameof(CanEdit));
         OnPropertyChanged(nameof(TestWriteEditable));
         OnPropertyChanged(nameof(CanEraseDisc));
+        OnPropertyChanged(nameof(CanConvert));
     }
 
     partial void OnBurnResultChanged(string? value) => OnPropertyChanged(nameof(HasBurnResult));
@@ -361,15 +364,56 @@ public sealed partial class BurnViewModel : ObservableObject
 
     public Task ImportCueAsync(string cuePath) => LoadAsync(() => _importer.FromCue(cuePath), null);
 
-    public Task OpenProjectAsync(string path) => LoadAsync(() =>
+    /// <summary>
+    /// Opens a saved project after checking the SHA-256 of its files and of the originals of the converted ones (v2
+    /// Requirements 4.7, 21.9). A converted file that is missing or changed, with its original unchanged, is offered for a
+    /// new conversion with the recorded parameters; the project opens once the user confirms and the conversion is done.
+    /// </summary>
+    public async Task OpenProjectAsync(string path)
     {
-        var project = BurnProjectSerializer.Deserialize(File.ReadAllText(path), Path.GetDirectoryName(Path.GetFullPath(path)));
-        var changed = SourceProbe.ChangedFiles(project);
-        if (changed.Count > 0)
-            throw new InvalidDataException("File della Sorgente modificati o mancanti dopo il salvataggio del progetto: " +
-                                           string.Join(", ", changed.Select(Path.GetFileName)));
-        return project;
-    }, path);
+        if (!IsIdle) return;
+        IsBusy = true;
+        ErrorMessage = null;
+        StatusText = "Controllo dei file della Sorgente…";
+        BurnProject project;
+        ProjectFileCheck check;
+        try
+        {
+            (project, check) = await Task.Run(() =>
+            {
+                var p = BurnProjectSerializer.Deserialize(File.ReadAllText(path), Path.GetDirectoryName(Path.GetFullPath(path)));
+                return (p, SourceConverter.Check(p));
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BurnProjectFormatException or InvalidDataException)
+        {
+            ErrorMessage = ex.Message;
+            StatusText = null;
+            return;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+
+        if (check.Changed.Count > 0)
+        {
+            ErrorMessage = "File della Sorgente modificati o mancanti dopo il salvataggio del progetto: " +
+                           string.Join(", ", check.Changed.Select(Path.GetFileName));
+            StatusText = null;
+            return;
+        }
+        string originalNote = check.OriginalChanged.Count == 0
+            ? string.Empty
+            : $" I file di origine di {string.Join(", ", check.OriginalChanged.Select(s => Path.GetFileName(s.Path)))} sono cambiati o non sono più disponibili: la loro conversione non potrà essere ripetuta.";
+        if (check.Reconvertible.Count > 0)
+        {
+            OfferReconversion(project, path, check.Reconvertible, originalNote);
+            return;
+        }
+        await LoadAsync(() => project, path);
+        if (originalNote.Length > 0 && ErrorMessage is null) StatusText = originalNote.TrimStart();
+    }
 
     public async Task SaveProjectAsync(string path)
     {
@@ -390,6 +434,7 @@ public sealed partial class BurnViewModel : ObservableObject
 
     private async Task LoadAsync(Func<BurnProject> load, string? path)
     {
+        ClearConversionOffer();
         IsBusy = true;
         ErrorMessage = null;
         StatusText = "Lettura dei file della Sorgente…";
@@ -435,6 +480,7 @@ public sealed partial class BurnViewModel : ObservableObject
     public void NewEmptyProject()
     {
         if (!IsIdle) return;
+        ClearConversionOffer();
         ErrorMessage = null;
         StatusText = "Progetto vuoto: aggiungi i file FLAC/WAV.";
         _project = new BurnProject();
@@ -588,6 +634,227 @@ public sealed partial class BurnViewModel : ObservableObject
         return string.Create(CultureInfo.InvariantCulture, $"{seconds / 60}:{seconds % 60:00}");
     }
 
+    // ---- conversion of the Sorgente (v2 Requirement 21) -------------------------------------------------------
+
+    public ObservableCollection<string> ConversionLines { get; } = [];
+
+    [ObservableProperty] private bool _isConfirmingConversion;
+    [ObservableProperty] private bool _isConverting;
+    [ObservableProperty] private double _conversionPercent;
+    [ObservableProperty] private string? _conversionText;
+
+    /// <summary>Folder chosen by the user for the converted files; null means <c>DiscCheck 16-44.1</c> beside each source.</summary>
+    [ObservableProperty] private string? _conversionFolder;
+
+    private IReadOnlyList<SourceRef> _toConvert = [];
+    private PendingOpen? _pendingOpen;
+    private CancellationTokenSource? _convertCts;
+
+    /// <summary>A saved project that opens once its converted files are produced again (v2 Requirement 21.9).</summary>
+    private sealed record PendingOpen(BurnProject Project, string Path, string Note);
+
+    /// <summary>The project has files that the user can convert to 16 bit / 44.100 Hz stereo (v2 Requirement 21.1).</summary>
+    public bool CanConvert => CanEdit && !IsConfirmingConversion && ConvertibleSources().Count > 0;
+
+    /// <summary>The confirmation shown is for repeating the conversions of a saved project, not for new ones.</summary>
+    public bool IsReconversion => _pendingOpen is not null;
+
+    private List<SourceRef> ConvertibleSources() =>
+        _project?.SourceFiles()
+            .Where(s => _sources.TryGetValue(s.Path, out var info) && RedBookValidator.CanConvert(info))
+            .ToList() ?? [];
+
+    partial void OnIsConfirmingConversionChanged(bool value) => OnPropertyChanged(nameof(CanConvert));
+
+    partial void OnConversionFolderChanged(string? value)
+    {
+        if (IsConfirmingConversion && _pendingOpen is null) PrepareConversion();
+    }
+
+    /// <summary>
+    /// Shows, for every convertible file, the original format, the operations and the destination (v2 Requirement 21.2);
+    /// nothing is converted until <see cref="ConfirmConversionAsync"/>.
+    /// </summary>
+    [RelayCommand]
+    public void PrepareConversion()
+    {
+        var files = ConvertibleSources();
+        if (!CanEdit || files.Count == 0) return;
+        CancelPrepare();
+        _pendingOpen = null;
+        _toConvert = files;
+        ConversionLines.Clear();
+        long bytes = 0;
+        foreach (var f in files)
+        {
+            var info = _sources[f.Path];
+            var format = info.Format!.Value; // CanConvert: the format is known
+            var plan = ConversionPlan.For(RedBookValidator.ToSourceFormat(format), out _)!;
+            ConversionLines.Add($"{Path.GetFileName(f.Path)}: {format.Describe()} → {string.Join("; ", plan.Describe())}.");
+            bytes += 44 + info.Samples * 4;
+        }
+        ConversionLines.Add(ConversionFolder is { } folder
+            ? $"Destinazione: {folder}"
+            : $"Destinazione: sottocartella «{SourceConverter.DefaultFolderName}» accanto ai file di origine ({string.Join(", ", files.Select(f => Path.GetDirectoryName(f.Path)).Distinct(StringComparer.OrdinalIgnoreCase))})");
+        ConversionLines.Add(string.Create(CultureInfo.GetCultureInfo("it-IT"), $"Spazio richiesto: circa {bytes / (1024.0 * 1024):N0} MB."));
+        ConversionLines.Add("I file di origine non vengono modificati: il progetto userà i file convertiti, e registra da quale file e con quali parametri sono stati prodotti.");
+        IsConfirmingConversion = true;
+        OnPropertyChanged(nameof(IsReconversion));
+    }
+
+    private void OfferReconversion(BurnProject project, string path, IReadOnlyList<SourceRef> files, string note)
+    {
+        CancelPrepare();
+        // The current project was already given up when the user chose to open another one.
+        _project = null;
+        _sources = new Dictionary<string, SourceInfo>(StringComparer.OrdinalIgnoreCase);
+        ProjectPath = null;
+        HasUnsavedChanges = false;
+        ShowProject();
+        _pendingOpen = new PendingOpen(project, path, note);
+        _toConvert = files;
+        ConversionLines.Clear();
+        ConversionLines.Add($"Il progetto {Path.GetFileName(path)} usa file convertiti che mancano o sono cambiati; i file di origine sono invariati. DiscCheck può ripetere la conversione con gli stessi parametri:");
+        foreach (var f in files)
+        {
+            var c = f.ConvertedFrom!;
+            string version = c.Algorithm == PcmConverter.AlgorithmVersion
+                ? string.Empty
+                : $" Questa versione di DiscCheck usa {PcmConverter.AlgorithmVersion}: il file potrebbe non essere identico a quello registrato.";
+            ConversionLines.Add($"{Path.GetFileName(f.Path)}: da {c.Path} ({c.Format}), algoritmo {c.Algorithm}, dither {c.Dither}, seme {c.Seed}.{version}");
+        }
+        ConversionLines.Add("Se rinunci, il progetto non viene aperto.");
+        StatusText = null;
+        IsConfirmingConversion = true;
+        OnPropertyChanged(nameof(IsReconversion));
+    }
+
+    /// <summary>Converts the files shown in the summary, with progress and cancel (v2 Requirement 21.3, 21.7, 21.8).</summary>
+    [RelayCommand]
+    public async Task ConfirmConversionAsync()
+    {
+        if (!IsConfirmingConversion) return;
+        IsConfirmingConversion = false;
+        var pending = _pendingOpen;
+        _pendingOpen = null;
+        OnPropertyChanged(nameof(IsReconversion));
+        var items = _toConvert;
+        string? folder = ConversionFolder;
+
+        using var cts = _convertCts = new CancellationTokenSource();
+        var done = new List<(SourceRef Old, ConvertedSource New, SourceInfo Info)>();
+        string? failure = null;
+        bool cancelled = false;
+        IsBusy = true;
+        IsConverting = true;
+        ErrorMessage = null;
+        ConversionPercent = 0;
+        try
+        {
+            using var power = _power?.Acquire();
+            for (int i = 0; i < items.Count; i++)
+            {
+                var s = items[i];
+                int index = i;
+                ConversionText = $"Conversione {i + 1} di {items.Count}: {Path.GetFileName(pending is null ? s.Path : s.ConvertedFrom!.Path)}";
+                var progress = new Progress<double>(p => ConversionPercent = 100.0 * (index + p) / items.Count);
+                var result = await Task.Run(() =>
+                {
+                    var converted = pending is null
+                        ? _converter.Convert(s.Path, folder ?? SourceConverter.DefaultFolder(s.Path), progress, cts.Token)
+                        : _converter.Reconvert(s, progress, cts.Token);
+                    return (converted, _probe.Inspect(converted.OutputPath));
+                }, CancellationToken.None);
+                done.Add((s, result.converted, result.Item2));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            cancelled = true;
+        }
+        catch (Exception ex) when (ex is SourceConversionException or SourceFileException or IOException or UnauthorizedAccessException)
+        {
+            Log.Error(ex, "Conversion failed");
+            failure = ex.Message;
+        }
+        finally
+        {
+            _convertCts = null;
+            IsConverting = false;
+            IsBusy = false;
+            ConversionText = null;
+        }
+
+        if (pending is not null)
+        {
+            if (cancelled || failure is not null)
+            {
+                ErrorMessage = $"{failure ?? "Conversione annullata."} Il progetto {Path.GetFileName(pending.Path)} non è stato aperto.";
+                return;
+            }
+            var project = done.Aggregate(pending.Project, (p, d) => BurnProjectEditing.ReplaceSource(p, d.Old.Path, d.New.Reference));
+            await LoadAsync(() => project, pending.Path);
+            if (ErrorMessage is not null) return;
+            bool identical = done.All(d => string.Equals(d.New.OutputSha256, d.Old.Sha256, StringComparison.OrdinalIgnoreCase));
+            if (!identical) HasUnsavedChanges = true;
+            StatusText = (identical
+                ? "Conversione ripetuta: i file sono identici a quelli registrati nel progetto."
+                : "Conversione ripetuta, ma alcuni file non sono identici a quelli registrati (versione diversa dell'algoritmo): salva il progetto per registrare i nuovi.")
+                + pending.Note;
+            return;
+        }
+
+        if (done.Count > 0 && _project is { } current)
+        {
+            var sources = new Dictionary<string, SourceInfo>(_sources, StringComparer.OrdinalIgnoreCase);
+            foreach (var d in done)
+            {
+                current = BurnProjectEditing.ReplaceSource(current, d.Old.Path, d.New.Reference);
+                sources[d.New.OutputPath] = d.Info;
+            }
+            _project = current;
+            _sources = sources;
+            HasUnsavedChanges = true;
+            ShowProject(SelectedIndexes());
+        }
+        long clipped = done.Sum(d => d.New.Provenance.ClippedSamples);
+        StatusText = done.Count == 0 ? null
+            : $"{(done.Count == 1 ? "1 file convertito" : $"{done.Count} file convertiti")} in 16 bit / 44.100 Hz stereo."
+              + (clipped > 0 ? " Alcuni campioni sono stati limitati al fondo scala: vedi gli avvisi." : string.Empty);
+        if (cancelled)
+            ErrorMessage = $"Conversione annullata: {items.Count - done.Count} file non convertiti, nessun file parziale è rimasto.";
+        else if (failure is not null)
+            ErrorMessage = $"{failure} {items.Count - done.Count} file non convertiti.";
+    }
+
+    private void ClearConversionOffer()
+    {
+        IsConfirmingConversion = false;
+        ConversionLines.Clear();
+        _pendingOpen = null;
+        OnPropertyChanged(nameof(IsReconversion));
+    }
+
+    /// <summary>Closes the conversion summary, or stops the running conversion (the partial file is removed).</summary>
+    [RelayCommand]
+    public void CancelConversion()
+    {
+        if (IsConverting)
+        {
+            _convertCts?.Cancel();
+            return;
+        }
+        if (!IsConfirmingConversion) return;
+        IsConfirmingConversion = false;
+        ConversionLines.Clear();
+        if (_pendingOpen is { } pending)
+        {
+            ErrorMessage = $"Il progetto {Path.GetFileName(pending.Path)} non è stato aperto: i file convertiti mancano o sono cambiati.";
+            _pendingOpen = null;
+            OnPropertyChanged(nameof(IsReconversion));
+        }
+    }
+
     // ---- validation (v2 Requirement 5) ---------------------------------------------------------------------
 
     private void Revalidate()
@@ -602,6 +869,8 @@ public sealed partial class BurnViewModel : ObservableObject
             return;
         }
 
+        if (_pendingOpen is null && IsConfirmingConversion) CancelConversion(); // the summary no longer describes the project
+        OnPropertyChanged(nameof(CanConvert));
         var result = RedBookValidator.Validate(project, _sources, _maxLeadOutLba);
         _layout = result.Layout;
         _hasErrors = result.Errors.Any();
@@ -680,6 +949,8 @@ public sealed partial class BurnViewModel : ObservableObject
             : "Supporto: CD-R vuoto");
         ConfirmationLines.Add($"Velocità: {speed}");
         ConfirmationLines.Add($"Tracce: {layout.Tracks.Count}, durata {Duration(layout.TotalSamples)}, lead-out {RedBookValidator.Msf(layout.LeadOutLba)}");
+        if (_project is { } project && BurnJobFormat.ConvertedTracks(project) is { Count: > 0 } converted)
+            ConfirmationLines.Add($"Tracce convertite in 16 bit / 44.100 Hz: {string.Join(", ", converted)}");
         ConfirmationLines.Add(TestWrite
             ? "Modalità: SAO (Disc-At-Once), prova di scrittura (Test_Write): il laser non scrive, il disco resta vuoto."
             : "Modalità: SAO (Disc-At-Once), SCRITTURA REALE: il CD-R non potrà essere riscritto e, se la scrittura si interrompe, diventa inutilizzabile.");
