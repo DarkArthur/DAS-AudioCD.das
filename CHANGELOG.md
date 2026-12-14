@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.6.0](https://github.com/DarkArthur/DAS-AudioCD.das/compare/v1.5.0...v1.6.0) (2026-12-14)
+
+
+### Features
+
+* **burn:** bit-perfect verification against the Disc_Image (v2 Req. 7.5, 11.2, 12.1) ([67cd006](https://github.com/DarkArthur/DAS-AudioCD.das/commit/67cd0064e95402029ced389dfee8c0a0f1312422))
+* **burn:** Burn_Job archive and overall outcome (v2 Req. 12.3, 16) ([a5fe3b5](https://github.com/DarkArthur/DAS-AudioCD.das/commit/a5fe3b5f6ef3c46d33de2e6a9aa2d1853d078877))
+* **burn:** conversion in the Masterizza view (v2 Req. 21.2, 21.7-21.9, 21.12) ([f4afff4](https://github.com/DarkArthur/DAS-AudioCD.das/commit/f4afff4df60a15d8f518eca9764dd178d8725399))
+* **burn:** hi-res Sorgente reading and explicit conversion to 16/44.1 (v2 Req. 21) ([b125a25](https://github.com/DarkArthur/DAS-AudioCD.das/commit/b125a25f7c794edd6a4c774751b61f1937aed256))
+* **burn:** real writing, CD-RW erase and checks after the burn (v2 Req. 9.6-9.8, 10.1, 12) ([2fbc638](https://github.com/DarkArthur/DAS-AudioCD.das/commit/2fbc638efa507cc18ff4ff29ab3ece052af8c690))
+* **burn:** sample rate converter and TPDF dither (v2 Req. 21, tasks 7.2-7.4) ([e64387e](https://github.com/DarkArthur/DAS-AudioCD.das/commit/e64387e593e7d618ad50590567b51494ba2e86cf))
+* **burn:** track list editor in the Masterizza view (v2 Req. 20) ([d52d274](https://github.com/DarkArthur/DAS-AudioCD.das/commit/d52d274b9730b588a0c7165a8d4253abde26c29a))
+
 ## [1.5.0](https://github.com/DarkArthur/DAS-AudioCD.das/compare/v1.4.0...v1.5.0) (2026-12-11)
 
 
