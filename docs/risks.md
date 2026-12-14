@@ -109,4 +109,6 @@ Mitigazioni:
 - `BurnSession` rilegge la pagina 0x05 dopo MODE SELECT e si ferma se il Drive non ha accettato SAO e Test_Write.
 - Il test hardware `TestWriteHardwareTests` stampa il cue sheet in esadecimale, per confrontarlo con quello di un altro programma in caso di rifiuto.
 
+Esito del 2026-12-14 (prima scrittura reale, «Circle in the Sky», 4 tracce, 34:04): il rischio si è verificato. Il DH16AFSH ha accettato il cue sheet e il Test_Write è riuscito (il Test_Write non scrive la TOC, quindi non poteva accorgersene), ma ha letto MIN/SEC/FRAME in binario: la traccia 2, inviata come 0x07 0x14 0x04 (07:14:04 in BCD, LBA 32404), è finita a 07:20:04 (LBA 32854), e il lead-out, 34:05:70, a 52:05:112 (LBA 234337). Tutte e quattro le posizioni della TOC letta coincidono con questa lettura binaria. La verifica dopo la scrittura ha segnalato la TOC diversa e l'esito è stato «Scartare», come doveva. Correzione: tempo assoluto in binario, come cdrdao e cdrecord; TNO e INDEX restano in BCD (identici al binario sotto le 10 tracce: con 10 o più tracce resta da confermare su hardware). Rischio residuo: un Drive che legga il tempo in BCD; la verifica della TOC dopo la scrittura lo rileva.
+
 Da chiudere con l'esito del task 2.8 sul DH16AFSH.

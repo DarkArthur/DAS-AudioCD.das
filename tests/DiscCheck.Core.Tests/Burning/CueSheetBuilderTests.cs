@@ -25,7 +25,7 @@ public class CueSheetBuilderTests
 
         bool positions = Entries(cue).Where(e => (e[0] & 0x0F) == 0x01 && e[1] != 0).All(e =>
         {
-            int lba = (CueSheetBuilder.FromBcd(e[5]) * 60 + CueSheetBuilder.FromBcd(e[6])) * 75 + CueSheetBuilder.FromBcd(e[7]) - 150;
+            int lba = (e[5] * 60 + e[6]) * 75 + e[7] - 150; // absolute time in binary
             int track = e[1] == CueSheetBuilder.LeadOutTrack ? -1 : CueSheetBuilder.FromBcd(e[1]);
             int index = CueSheetBuilder.FromBcd(e[2]);
             if (track == -1) return lba == layout.LeadOutLba;
@@ -107,19 +107,44 @@ public class CueSheetBuilderTests
         e[4].Should().Equal(0x03, 0x01, (byte)'6', (byte)'0', (byte)'7', (byte)'8', (byte)'3', (byte)'9');
         e[5].Should().Equal(0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00);             // track 1 index 0, 00:00:00
         e[6].Should().Equal(0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x02, 0x00);             // track 1 index 1, 00:02:00
-        e[7].Should().Equal(0x21, 0x02, 0x00, 0x00, 0x00, 0x00, 0x07, 0x25);             // track 2 index 0, LBA 400 = 00:07:25
-        e[8].Should().Equal(0x21, 0x02, 0x01, 0x00, 0x00, 0x00, 0x08, 0x25);             // track 2 index 1, LBA 475 = 00:08:25
-        e[9].Should().Equal(0x21, 0xAA, 0x01, 0x01, 0x00, 0x00, 0x13, 0x51);             // lead-out, LBA 876 = 00:13:51
+        e[7].Should().Equal(0x21, 0x02, 0x00, 0x00, 0x00, 0x00, 0x07, 25);               // track 2 index 0, LBA 400 = 00:07:25
+        e[8].Should().Equal(0x21, 0x02, 0x01, 0x00, 0x00, 0x00, 0x08, 25);               // track 2 index 1, LBA 475 = 00:08:25
+        e[9].Should().Equal(0x21, 0xAA, 0x01, 0x01, 0x00, 0x00, 13, 51);                 // lead-out, LBA 876 = 00:13:51
     }
 
     [Fact]
-    public void LeadOutMsf_IsBcd()
+    public void LeadOutMsf_IsBinary()
     {
         // LBA 876 + 150 = 1026 frames = 00:13:51.
         var sources = new Dictionary<string, SourceInfo> { ["a.wav"] = new("a.wav", 588 * 876, PcmFormat.CdAudio) };
         var project = new BurnProject { Tracks = [new TrackSpec { Segments = [new(new SourceRef("a.wav", null))], SilencePregapFrames = 150 }] };
         var cue = CueSheetBuilder.Build(TrackLayoutPlanner.Plan(project, p => sources[p].Samples));
-        Entries(cue).Last().Should().Equal(0x01, 0xAA, 0x01, 0x01, 0x00, 0x00, 0x13, 0x51);
+        Entries(cue).Last().Should().Equal(0x01, 0xAA, 0x01, 0x01, 0x00, 0x00, 13, 51);
+    }
+
+    [Fact]
+    public void AbsoluteTime_IsBinary_AsTheDriveReadsIt()
+    {
+        // Burn_Job of 2026-12-14 on the DH16AFSH: track 2 at LBA 32404 must be sent as 07:14:04 (binary 7, 14, 4).
+        // Sent in BCD (0x07, 0x14, 0x04) the drive put it at 07:20:04 = LBA 32854, and the lead-out 34:05:70 at 52:05:112.
+        var sources = new Dictionary<string, SourceInfo>
+        {
+            ["a.wav"] = new("a.wav", 588L * 32404, PcmFormat.CdAudio),
+            ["b.wav"] = new("b.wav", 588L * (153295 - 32404), PcmFormat.CdAudio),
+        };
+        var project = new BurnProject
+        {
+            Tracks =
+            [
+                new TrackSpec { Segments = [new(new SourceRef("a.wav", null))], SilencePregapFrames = 150 },
+                new TrackSpec { Segments = [new(new SourceRef("b.wav", null))] },
+            ],
+        };
+        var cue = CueSheetBuilder.Build(TrackLayoutPlanner.Plan(project, p => sources[p].Samples));
+
+        Entries(cue).Should().ContainEquivalentOf(new byte[] { 0x01, 0x02, 0x01, 0x00, 0x00, 7, 14, 4 });
+        Entries(cue).Last().Should().Equal(0x01, 0xAA, 0x01, 0x01, 0x00, 34, 5, 70);
+        CueSheetBuilder.ExpectedToc(cue).Tracks[1].StartLba.Should().Be(32404);
     }
 
     [Fact]
