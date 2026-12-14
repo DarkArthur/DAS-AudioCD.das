@@ -2,6 +2,7 @@ using DiscCheck.Data;
 using FsCheck;
 using FsCheck.Xunit;
 using Microsoft.Data.Sqlite;
+using BurnModel = DiscCheck.Core.Burning;
 
 namespace DiscCheck.Core.Tests;
 
@@ -115,5 +116,45 @@ public class RepositoryRoundTripPropertyTests
         var id = repo.Save(v, tracks);
         return repo.Get(id) == v with { Id = id }
             && repo.GetTracks(id).SequenceEqual(tracks);
+    }
+
+    // Feature: disccheck-burn, Property 14: Round-trip del repository dei Burn_Job
+    // **Validates: Requirements 16.3**
+    [Property(MaxTest = 100)]
+    public bool BurnJob_WithTracks_RoundTrip(int seed)
+    {
+        using var db = NewDb();
+        var rnd = new Random(seed);
+        var driveId = new DriveRepository(db).AddIfMissing(new DriveRecord(0, "HL-DT-ST", "DVDRAM GH24NSD1", "LG00"));
+        var discId = new DiscRepository(db).Add(new DiscRecord(0, null, null, null, null, null, null, "h", 1, 100, null, null));
+        long? verificationId = rnd.Next(2) == 0 ? null
+            : new VerificationRepository(db).Save(new VerificationRecord(0, discId, driveId, DateTimeOffset.UnixEpoch, null, 0, VerificationResult.Identical), []);
+        long? scanId = rnd.Next(2) == 0 ? null
+            : new ScanRepository(db).Save(new ScanRecord(0, discId, driveId, DateTimeOffset.UnixEpoch, 8, ScannerKind.StandardC2, Verdict.OK,
+                null, null, null, 0, 0, null), []);
+        string? Text() => rnd.Next(3) == 0 ? null : "t" + rnd.Next() + "è'\"; --";
+        var started = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.FromMinutes(rnd.Next(-720, 720))).AddSeconds(rnd.Next(1_000_000));
+        var status = (BurnModel.BurnJobStatus)rnd.Next(3);
+        var job = new BurnModel.BurnJobRecord(0, "sha" + rnd.Next(), Text(), driveId, Text(), Text(), rnd.Next(176, 8000), rnd.Next(2) == 0,
+            started, rnd.Next(2) == 0 ? null : started.AddMinutes(rnd.Next(1, 30)), status,
+            status == BurnModel.BurnJobStatus.Failed ? Text() : null, verificationId, scanId,
+            rnd.Next(4) is var o && o == 3 ? null : (BurnModel.BurnOutcome)o);
+        int lba = rnd.Next(0, 300);
+        var tracks = Enumerable.Range(1, rnd.Next(0, 100)).Select(n =>
+        {
+            int start = lba, length = rnd.Next(300, 30_000);
+            lba += length;
+            var indexes = Enumerable.Range(0, rnd.Next(0, 4)).Select(k => start + 10 * (k + 1)).ToList();
+            return new BurnModel.BurnTrackRecord(n, start, length, indexes, rnd.Next(2) == 0 ? null : "ITABC26" + rnd.Next(10_000, 99_999),
+                (BurnModel.TrackFlags)rnd.Next(4));
+        }).ToArray();
+
+        var repo = new BurnRepository(db);
+        var id = repo.Save(job, tracks);
+        bool saved = repo.Get(id) == job with { Id = id } && repo.GetTracks(id).SequenceEqual(tracks)
+                     && repo.List().Single().Id == id;
+
+        repo.UpdateResult(id, verificationId, scanId, BurnModel.BurnOutcome.Review);
+        return saved && repo.Get(id) == job with { Id = id, Outcome = BurnModel.BurnOutcome.Review };
     }
 }

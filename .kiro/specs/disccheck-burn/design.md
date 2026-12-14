@@ -275,7 +275,7 @@ I property test usano FsCheck.Xunit con almeno 100 iterazioni e il commento `// 
 **Validates: Requirements 6.2, 7.4**
 
 ### Property 11: Esito del Burn_Job
-*Per ogni* combinazione di esito della scrittura, della verifica e del Verdetto, `BurnOutcomeEvaluator` restituisce Ready solo con scrittura riuscita, verifica identica e Verdetto OK; Discard se la verifica non è identica o il Verdetto è KO; Review altrimenti.
+*Per ogni* combinazione di esito della scrittura, della verifica e del Verdetto, `BurnOutcomeEvaluator` restituisce Ready solo con scrittura riuscita, verifica identica e Verdetto OK; Discard se la scrittura non è riuscita, se la verifica ha trovato differenze (`Different`) o se il Verdetto è KO; Review altrimenti, compresi una verifica in errore (`Error`, nessun confronto concluso) e una verifica o scansione non eseguita (precisazione del 2026-12-14: un disco non è mai dichiarato pronto senza prova, né scartato senza un difetto dimostrato).
 **Validates: Requirements 12.3**
 
 ### Property 12: Round-trip DDP

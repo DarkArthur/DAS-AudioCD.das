@@ -66,9 +66,9 @@ Regole trasversali:
 - [ ] 3. B3: Prima masterizzazione reale e ciclo di qualità (release 2.0.0)
   - [ ] 3.1 Abilitare la scrittura reale in `BurnSession` (Test_Write disattivabile), messaggi di supporto inutilizzabile, conferma di annullamento, BLANK per CD-RW
     - _Requirements: 9.6, 9.7, 9.8_
-  - [ ] 3.2 Migrazione `003_burn.sql`, `SqliteBurnRepository`, Property 14
+  - [x] 3.2 Migrazione `003_burn.sql`, `SqliteBurnRepository`, Property 14
     - _Requirements: 16.1-16.3_
-  - [ ] 3.3 `BurnOutcomeEvaluator` e Property 11
+  - [x] 3.3 `BurnOutcomeEvaluator` e Property 11
     - _Requirements: 12.3_
   - [ ] 3.4 Orchestrazione nell'App: verifica bit-perfect sul secondo Drive (predefinito) e scansione con LiteOnScanner se disponibile, salvataggio del Burn_Job, esito; Storico con i Burn_Job e filtri
     - _Requirements: 12.1, 12.2, 12.4_
