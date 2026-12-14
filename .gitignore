@@ -61,6 +61,9 @@ token*.txt
 *.pat
 .env
 
+# Local Claude Code settings and worktrees (machine-specific)
+.claude/
+
 # .NET build output
 [Bb]in/
 [Oo]bj/
