@@ -7,6 +7,7 @@ using Avalonia.VisualTree;
 using DiscCheck.App.ViewModels;
 using DiscCheck.Burn;
 using DiscCheck.Core.Burning;
+using DiscCheck.Scsi;
 
 namespace DiscCheck.App.Views;
 
@@ -33,12 +34,40 @@ public partial class BurnView : UserControl
         OpenProject.Click += async (_, _) => await OpenAsync();
         SaveProject.Click += async (_, _) => await SaveAsync();
         AddFiles.Click += async (_, _) => await PickFilesAsync();
+        EraseQuick.Click += async (_, _) => await EraseAsync(BlankType.Minimal);
+        EraseFull.Click += async (_, _) => await EraseAsync(BlankType.Full);
+        CancelBurn.Click += async (_, _) => await CancelBurnAsync();
 
         // Files dropped anywhere on the view; tracks dragged by their number inside the list (v2 Requirement 20.1, 20.3).
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
         TrackList.AddHandler(PointerPressedEvent, OnTrackPointerPressed, RoutingStrategies.Tunnel);
+    }
+
+    /// <summary>Erases the CD-RW after a confirmation (v2 Requirement 9.8).</summary>
+    private async Task EraseAsync(BlankType type)
+    {
+        if (DataContext is not BurnViewModel vm || TopLevel.GetTopLevel(this) is not Window owner) return;
+        string how = type == BlankType.Minimal
+            ? "La cancellazione rapida richiede circa un minuto"
+            : "La cancellazione completa riscrive tutto il disco e può richiedere decine di minuti";
+        if (!await ConfirmDialog.ShowAsync(owner, "Cancellare il CD-RW",
+                $"Tutto il contenuto del CD-RW nel drive andrà perso. {how} e non può essere interrotta.", "Cancella il disco"))
+            return;
+        await vm.EraseDiscAsync(type);
+    }
+
+    /// <summary>Cancels the Burn_Job; once the laser writes for real the user confirms first (v2 Requirement 9.7).</summary>
+    private async Task CancelBurnAsync()
+    {
+        if (DataContext is not BurnViewModel vm) return;
+        if (vm.CancelSpoilsMedium && TopLevel.GetTopLevel(this) is Window owner
+            && !await ConfirmDialog.ShowAsync(owner, "Interrompere la masterizzazione",
+                   "La scrittura è già iniziata: se la interrompi, il CD-R diventa inutilizzabile (un CD-RW andrà cancellato). Interrompere comunque?",
+                   "Interrompi", "Continua la scrittura"))
+            return;
+        if (vm.CancelBurnCommand.CanExecute(null)) vm.CancelBurnCommand.Execute(null);
     }
 
     /// <summary>Asks before an unsaved project is replaced (v2 Requirement 20.7).</summary>

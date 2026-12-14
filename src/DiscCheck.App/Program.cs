@@ -118,6 +118,7 @@ public static class Program
                     services.AddSingleton<ScanViewModel>();
                     services.AddSingleton<VerifyViewModel>();
                     services.AddSingleton(sp => new SourceProbe(sp.GetRequiredService<IFlacDecoder>()));
+                    services.AddSingleton<DiscCheck.App.Burning.PostBurnChecks>();
                     services.AddSingleton<BurnViewModel>();
                     services.AddSingleton<HistoryViewModel>();
                     services.AddSingleton<ComparisonViewModel>();

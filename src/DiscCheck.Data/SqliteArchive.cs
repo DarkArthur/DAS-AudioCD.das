@@ -14,7 +14,7 @@ public sealed class SqliteArchive : IArchive, IDisposable
     {
         _db = db;
         _repos = new ArchiveRepositories(new DriveRepository(db), new MediaRepository(db), new DiscRepository(db),
-                                         new ScanRepository(db), new VerificationRepository(db));
+                                         new ScanRepository(db), new VerificationRepository(db), new BurnRepository(db));
     }
 
     public T Execute<T>(Func<ArchiveRepositories, T> work)

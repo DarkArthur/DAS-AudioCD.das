@@ -21,6 +21,8 @@
       <!-- Drive write capabilities and medium (v2 Requirement 3) -->
       <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
         <Button Classes="secondary" Content="Leggi capacità di scrittura" Command="{Binding ReadCapabilitiesCommand}" />
+        <Button x:Name="EraseQuick" Classes="secondary" Content="Cancella CD-RW (rapida)…" IsVisible="{Binding CanEraseDisc}" />
+        <Button x:Name="EraseFull" Classes="secondary" Content="Cancella CD-RW (completa)…" IsVisible="{Binding CanEraseDisc}" />
       </StackPanel>
       <Border Classes="card" IsVisible="{Binding HasCapabilities}">
         <ItemsControl ItemsSource="{Binding CapabilityLines}">
@@ -151,20 +153,21 @@
           </ItemsControl>
         </Border>
 
-        <!-- Burn_Job (v2 Requirements 9 and 10): Test_Write only until milestone B3 -->
+        <!-- Burn_Job (v2 Requirements 9 and 10) -->
         <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
           <TextBlock Classes="Body" Text="Velocità di scrittura" VerticalAlignment="Center"
                      Foreground="{DynamicResource Das.Brush.TextSecondary}" />
           <ComboBox ItemsSource="{Binding WriteSpeeds}" SelectedItem="{Binding SelectedWriteSpeed}" MinWidth="180" />
-          <CheckBox Content="Prova di scrittura (Test_Write)" IsChecked="{Binding TestWrite, Mode=OneWay}"
-                    IsEnabled="{Binding TestWriteEditable}" Margin="16,0,0,0" />
+          <CheckBox Content="Prova di scrittura (Test_Write)" IsChecked="{Binding TestWrite}"
+                    IsEnabled="{Binding TestWriteEditable}" Margin="16,0,0,0"
+                    ToolTip.Tip="Attiva per impostazione predefinita alla prima masterizzazione con questo drive e questo produttore di supporti" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
           <Button Classes="primary" Content="Masterizza…" Command="{Binding PrepareBurnCommand}" />
-          <Button Classes="secondary" Content="Annulla masterizzazione" Command="{Binding CancelBurnCommand}"
-                  IsVisible="{Binding IsBurning}" />
+          <Button x:Name="CancelBurn" Classes="secondary" Content="Annulla masterizzazione"
+                  IsEnabled="{Binding IsBurning}" IsVisible="{Binding IsBurning}" />
         </StackPanel>
-        <TextBlock Classes="Body" Text="{Binding BurnUnavailable}" TextWrapping="Wrap"
+        <TextBlock Classes="Body" Text="{Binding BurnModeNote}" TextWrapping="Wrap"
                    Foreground="{DynamicResource Das.Brush.TextSecondary}" />
 
         <Border Classes="card" IsVisible="{Binding IsConfirming}"
@@ -203,6 +206,55 @@
             <controls:DasStatusBadge Status="Ko" VerticalAlignment="Top" IsVisible="{Binding !BurnSucceeded}" />
             <TextBlock Classes="Body" Text="{Binding BurnResult}" TextWrapping="Wrap" VerticalAlignment="Center"
                        Foreground="{DynamicResource Das.Brush.Text}" />
+          </StackPanel>
+        </Border>
+
+        <!-- Checks after a real Burn_Job and overall outcome (v2 Requirement 12) -->
+        <Border Classes="card" IsVisible="{Binding Checks.IsOffered}">
+          <StackPanel Spacing="{DynamicResource Das.Space.2}">
+            <TextBlock Classes="Body" Text="Controlli dopo la masterizzazione"
+                       FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                       Foreground="{DynamicResource Das.Brush.Text}" />
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" IsEnabled="{Binding Checks.IsPending}">
+              <CheckBox Grid.Row="0" Grid.Column="0" Content="Verifica bit-perfect sul drive" IsChecked="{Binding Checks.VerifyEnabled}" />
+              <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding Checks.Drives}" SelectedItem="{Binding Checks.VerifyDrive}"
+                        MinWidth="280" Margin="8,0,0,4" IsEnabled="{Binding Checks.VerifyEnabled}" />
+              <CheckBox Grid.Row="1" Grid.Column="0" Content="Scansione di qualità sul drive" IsChecked="{Binding Checks.ScanEnabled}" />
+              <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Checks.Drives}" SelectedItem="{Binding Checks.ScanDrive}"
+                        MinWidth="280" Margin="8,0,0,0" IsEnabled="{Binding Checks.ScanEnabled}" />
+            </Grid>
+            <TextBlock Classes="Body" TextWrapping="Wrap" IsVisible="{Binding Checks.IsPending}"
+                       Text="La verifica confronta il disco con l'immagine scritta; un drive diverso dal masterizzatore legge il disco come un lettore qualsiasi."
+                       Foreground="{DynamicResource Das.Brush.TextSecondary}" />
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}">
+              <Button Classes="primary" Content="Avvia i controlli" Command="{Binding Checks.StartCommand}" />
+              <Button Classes="primary" Content="Continua" Command="{Binding Checks.ContinueCommand}"
+                      IsVisible="{Binding Checks.HasMoveDisc}" />
+              <Button Classes="secondary" Content="Annulla" Command="{Binding Checks.CancelCommand}"
+                      IsVisible="{Binding Checks.IsRunning}" />
+              <Button Classes="secondary" Content="Salta i controlli" Command="{Binding Checks.SkipCommand}" />
+            </StackPanel>
+            <TextBlock Classes="Body" Text="{Binding Checks.MoveDiscText}" TextWrapping="Wrap" IsVisible="{Binding Checks.HasMoveDisc}"
+                       FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                       Foreground="{DynamicResource Das.Brush.Text}" />
+            <TextBlock Classes="Body" Text="{Binding Checks.StepText}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource Das.Brush.TextSecondary}" />
+            <ProgressBar Minimum="0" Maximum="100" Value="{Binding Checks.Percent}" Height="8"
+                         IsVisible="{Binding Checks.IsRunning}" />
+            <TextBlock Classes="Body" Text="{Binding Checks.VerifyMessage}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource Das.Brush.Text}" />
+            <TextBlock Classes="Body" Text="{Binding Checks.ScanMessage}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource Das.Brush.Text}" />
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.2}" IsVisible="{Binding Checks.HasOutcome}">
+              <controls:DasStatusBadge Status="{Binding Checks.OutcomeStatus}" VerticalAlignment="Top" />
+              <StackPanel Spacing="{DynamicResource Das.Space.1}">
+                <TextBlock Classes="Body" Text="{Binding Checks.OutcomeLabel, StringFormat='Esito: {0}'}"
+                           FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                           Foreground="{DynamicResource Das.Brush.Text}" />
+                <TextBlock Classes="Body" Text="{Binding Checks.OutcomeReasons}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource Das.Brush.Text}" />
+              </StackPanel>
+            </StackPanel>
           </StackPanel>
         </Border>
 

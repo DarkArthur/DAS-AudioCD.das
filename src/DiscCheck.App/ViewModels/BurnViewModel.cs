@@ -3,10 +3,12 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DAS.Design.Charts;
+using DiscCheck.App.Burning;
 using DiscCheck.App.Startup;
 using DiscCheck.Burn;
 using DiscCheck.Core;
 using DiscCheck.Core.Burning;
+using DiscCheck.Scsi;
 using DiscCheck.Scsi.Drives;
 using Serilog;
 
@@ -56,16 +58,20 @@ public sealed record WriteSpeedOption(int X, int KBps)
 public sealed record BurnIssueRow(string Severity, string Where, string Rule, string Message, bool IsError);
 
 /// <summary>
-/// Masterizza view (v2 B1-B2): drive write capabilities, project creation from a folder or CUE sheet, editing, saving,
-/// Red Book validation and the Burn_Job. In B2 only Test_Write is allowed (the laser does not burn). Orchestration only:
-/// the logic is in Core and Burn.
+/// Masterizza view (v2 B1-B3): drive write capabilities, project creation from a folder, a CUE sheet or single files,
+/// editing, saving, Red Book validation, the Burn_Job (Test_Write or real), its archive and the checks after a real
+/// write (<see cref="PostBurnViewModel"/>). Orchestration only: the logic is in Core and Burn.
 /// </summary>
 public sealed partial class BurnViewModel : ObservableObject
 {
-    public const string BurnUnavailableText =
-        "In questa versione è disponibile solo la prova di scrittura (Test_Write): il laser non scrive e il disco resta vuoto. La scrittura reale arriverà con la milestone B3.";
+    public const string TestWriteNoteText =
+        "Prova di scrittura (Test_Write): il drive esegue tutta la masterizzazione con il laser spento, il disco resta vuoto.";
+
+    public const string RealWriteNoteText =
+        "Scrittura reale: un CD-R scritto non può essere riscritto. Al termine DiscCheck propone la verifica bit-perfect e la scansione di qualità.";
 
     private readonly DriveViewModel _drives;
+    private readonly PostBurnChecks? _checks;
     private readonly IScsiTransportFactory _transports;
     private readonly ProjectImporter _importer;
     private readonly SourceProbe _probe;
@@ -89,9 +95,19 @@ public sealed partial class BurnViewModel : ObservableObject
     private bool _hasUnsavedChanges;
 
     public BurnViewModel(DriveViewModel drives, IScsiTransportFactory transports, SourceProbe probe, StartupInfo startup,
-                         AtipTable? atip = null, DriveOperationGate? gate = null, IPowerRequest? power = null)
+                         AtipTable? atip = null, DriveOperationGate? gate = null, IPowerRequest? power = null,
+                         PostBurnChecks? checks = null)
     {
         _drives = drives;
+        _checks = checks;
+        Checks = new PostBurnViewModel(checks);
+        Checks.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PostBurnViewModel.IsRunning)) OnPropertyChanged(nameof(IsChecking));
+            if (e.PropertyName is nameof(PostBurnViewModel.IsRunning) or nameof(PostBurnViewModel.IsOffered)
+                or nameof(PostBurnViewModel.OutcomeLabel))
+                PrepareBurnCommand.NotifyCanExecuteChanged();
+        };
         _transports = transports;
         _probe = probe;
         _importer = new ProjectImporter(probe);
@@ -156,13 +172,81 @@ public sealed partial class BurnViewModel : ObservableObject
         get => _hasUnsavedChanges;
         private set => SetProperty(ref _hasUnsavedChanges, value);
     }
-    public string BurnUnavailable => BurnUnavailableText;
     public bool HasBurnResult => !string.IsNullOrEmpty(BurnResult);
 
-    /// <summary>Test_Write is forced on until milestone B3 (<see cref="BurnOptions.AllowRealWrite"/>).</summary>
-    public bool TestWrite => true;
+    /// <summary>Verification, scan and outcome after a real Burn_Job (v2 Requirement 12).</summary>
+    public PostBurnViewModel Checks { get; }
 
-    public bool TestWriteEditable => false;
+    /// <summary>The checks after a Burn_Job are running: the window must not close (they hold a drive).</summary>
+    public bool IsChecking => Checks.IsRunning;
+
+    /// <summary>
+    /// Test_Write: proposed by default for the first Burn_Job of each drive and medium manufacturer (v2 Requirement 10.1);
+    /// off and not editable when the drive does not declare it.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BurnModeNote))]
+    [NotifyCanExecuteChangedFor(nameof(PrepareBurnCommand))]
+    private bool _testWrite = true;
+
+    public bool TestWriteEditable => _report?.CanTestWrite == true && IsIdle;
+
+    public string BurnModeNote => TestWrite ? TestWriteNoteText : RealWriteNoteText;
+
+    /// <summary>The laser is burning for real: cancelling now leaves the medium unusable (v2 Requirement 9.7).</summary>
+    public bool CancelSpoilsMedium => IsBurning && _realWriteStarted;
+
+    private bool _realWriteStarted;
+
+    partial void OnTestWriteChanged(bool value) => CancelPrepare();
+
+    // ---- CD-RW erase (v2 Requirement 9.8) ------------------------------------------------------------------
+
+    /// <summary>The disc in the drive is a CD-RW that is not blank: it can be erased before the Burn_Job.</summary>
+    public bool CanEraseDisc => IsIdle && _report is { Erasable: true, Media: MediaState.Appendable or MediaState.Complete }
+                                && _reportDrive == _drives.SelectedDrive?.Item.Info?.Letter;
+
+    /// <summary>Erases the CD-RW (the view asks for confirmation first), then reads the drive again.</summary>
+    public async Task EraseDiscAsync(BlankType type)
+    {
+        if (!CanEraseDisc || _drives.SelectedDrive?.Item.Info is not { } info) return;
+        using var lease = _gate?.TryAcquire(info.Letter, "Masterizza");
+        if (_gate is not null && lease is null)
+        {
+            ErrorMessage = _gate.BusyMessage(info.Letter);
+            return;
+        }
+
+        IsBusy = true;
+        ErrorMessage = null;
+        StatusText = type == BlankType.Minimal
+            ? "Cancellazione rapida del CD-RW in corso (circa un minuto)…"
+            : "Cancellazione completa del CD-RW in corso (può richiedere decine di minuti)…";
+        EraseResult result;
+        try
+        {
+            using var power = _power?.Acquire();
+            result = await Task.Factory.StartNew(() =>
+            {
+                using var transport = _transports.Open(info.Letter);
+                return new DiscEraser(transport).Erase(type);
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Erase failed");
+            result = new EraseResult(false, $"Cancellazione non riuscita: {ex.Message}", TimeSpan.Zero);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+
+        StatusText = result.Succeeded ? result.Message : null;
+        lease?.Dispose(); // the capabilities are read again under their own lease
+        await ReadCapabilitiesAsync();
+        if (!result.Succeeded) ErrorMessage ??= result.Message;
+    }
 
     /// <summary>Folder of the temporary disc image (tests use their own folder).</summary>
     public string ImageFolder { get; set; } = DiscImageBuilder.DefaultFolder();
@@ -175,15 +259,22 @@ public sealed partial class BurnViewModel : ObservableObject
     partial void OnErrorMessageChanged(string? value) => OnPropertyChanged(nameof(HasErrorMessage));
     partial void OnIsBusyChanged(bool value)
     {
-        OnPropertyChanged(nameof(IsIdle));
-        OnPropertyChanged(nameof(CanEdit));
+        NotifyIdle();
         PrepareBurnCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnIsBurningChanged(bool value)
     {
+        NotifyIdle();
+        OnPropertyChanged(nameof(CancelSpoilsMedium));
+    }
+
+    private void NotifyIdle()
+    {
         OnPropertyChanged(nameof(IsIdle));
         OnPropertyChanged(nameof(CanEdit));
+        OnPropertyChanged(nameof(TestWriteEditable));
+        OnPropertyChanged(nameof(CanEraseDisc));
     }
 
     partial void OnBurnResultChanged(string? value) => OnPropertyChanged(nameof(HasBurnResult));
@@ -234,6 +325,7 @@ public sealed partial class BurnViewModel : ObservableObject
             foreach (var line in WriteCapabilitiesProbe.Describe(report)) CapabilityLines.Add(line);
             _maxLeadOutLba = report.MaxLeadOutLba;
             SetReport(report, info.Letter);
+            TestWrite = report.CanTestWrite && !await HasCompletedJobAsync(info, Manufacturer(report));
             Revalidate();
         }
         catch (Exception ex)
@@ -245,6 +337,21 @@ public sealed partial class BurnViewModel : ObservableObject
         {
             IsBusy = false;
             OnPropertyChanged(nameof(HasCapabilities));
+        }
+    }
+
+    private string? Manufacturer(DriveWriteReport report) =>
+        report.MediaId is { } id ? (_atip ?? AtipTable.Empty).Lookup(id) : null;
+
+    /// <summary>Whether this drive already completed a Burn_Job on this manufacturer's media; false when unknown.</summary>
+    private async Task<bool> HasCompletedJobAsync(DriveInfoEx drive, string? manufacturer)
+    {
+        if (_checks is null) return false;
+        try { return await Task.Run(() => _checks.HasCompletedJob(drive, manufacturer)); }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Reading the Burn_Jobs of the drive failed; Test_Write stays on");
+            return false;
         }
     }
 
@@ -532,6 +639,9 @@ public sealed partial class BurnViewModel : ObservableObject
         }
         // The slowest speed by default: the safest for audio (v2 Requirement 9.1).
         SelectedWriteSpeed = WriteSpeeds.FirstOrDefault();
+        TestWrite = report?.CanTestWrite ?? true;
+        OnPropertyChanged(nameof(TestWriteEditable));
+        OnPropertyChanged(nameof(CanEraseDisc));
         CancelPrepare();
         PrepareBurnCommand.NotifyCanExecuteChanged();
     }
@@ -545,13 +655,17 @@ public sealed partial class BurnViewModel : ObservableObject
         if (_report is null || _reportDrive != _drives.SelectedDrive?.Item.Info?.Letter)
             return "Leggi prima le capacità di scrittura del drive con il disco inserito.";
         if (!_report.CanWriteSao) return "Il drive non dichiara la scrittura SAO di CD-R.";
-        if (!_report.CanTestWrite) return "Il drive non dichiara la prova di scrittura (Test_Write).";
-        if (_report.Media != MediaState.Blank) return "Il disco nel drive non è un CD-R vuoto.";
+        if (TestWrite && !_report.CanTestWrite) return "Il drive non dichiara la prova di scrittura (Test_Write).";
+        if (_report.Media != MediaState.Blank)
+            return _report.Erasable == true && _report.Media is MediaState.Appendable or MediaState.Complete
+                ? "Il CD-RW nel drive non è vuoto: cancellalo prima di masterizzare."
+                : "Il disco nel drive non è un CD-R vuoto.";
         if (SelectedWriteSpeed is null) return "Scegli la velocità di scrittura.";
+        if (Checks.IsPending) return "Completa o salta prima i controlli della masterizzazione precedente.";
         return null;
     }
 
-    private bool CanPrepareBurn() => !IsBusy && !IsBurning && !IsConfirming && BurnBlockedReason() is null;
+    private bool CanPrepareBurn() => !IsBusy && !IsBurning && !IsConfirming && !Checks.IsRunning && BurnBlockedReason() is null;
 
     /// <summary>Shows the summary the user must confirm before any write command (v2 Requirement 9.1).</summary>
     [RelayCommand(CanExecute = nameof(CanPrepareBurn))]
@@ -566,8 +680,12 @@ public sealed partial class BurnViewModel : ObservableObject
             : "Supporto: CD-R vuoto");
         ConfirmationLines.Add($"Velocità: {speed}");
         ConfirmationLines.Add($"Tracce: {layout.Tracks.Count}, durata {Duration(layout.TotalSamples)}, lead-out {RedBookValidator.Msf(layout.LeadOutLba)}");
-        ConfirmationLines.Add("Modalità: SAO (Disc-At-Once), prova di scrittura (Test_Write): il laser non scrive, il disco resta vuoto.");
+        ConfirmationLines.Add(TestWrite
+            ? "Modalità: SAO (Disc-At-Once), prova di scrittura (Test_Write): il laser non scrive, il disco resta vuoto."
+            : "Modalità: SAO (Disc-At-Once), SCRITTURA REALE: il CD-R non potrà essere riscritto e, se la scrittura si interrompe, diventa inutilizzabile.");
         ConfirmationLines.Add($"Immagine temporanea: {ImageFolder}");
+        if (!TestWrite)
+            ConfirmationLines.Add("Dopo la scrittura: verifica bit-perfect e scansione di qualità proposte (attive per impostazione predefinita).");
         BurnResult = null;
         IsConfirming = true;
     }
@@ -600,6 +718,8 @@ public sealed partial class BurnViewModel : ObservableObject
         using var power = _power?.Acquire();
         using var cts = new CancellationTokenSource();
         _burnCts = cts;
+        Checks.Reset();
+        _realWriteStarted = false;
         IsBurning = true;
         ErrorMessage = null;
         BurnResult = null;
@@ -608,26 +728,32 @@ public sealed partial class BurnViewModel : ObservableObject
         _bufferSamples.Clear();
         _speedSamples.Clear();
         BurnChartSeries = null;
-        var options = new BurnOptions(speed.KBps, TestWrite: true);
+        bool testWrite = TestWrite;
+        var options = new BurnOptions(speed.KBps, testWrite, AllowRealWrite: true);
+        var report = _report;
+        DiscImage? image = null;
         try
         {
             BurnStepText = "Preparazione dell'immagine del disco…";
             var imageProgress = new Progress<double>(p => BurnPercent = p * 100);
-            using var image = await Task.Run(() => new DiscImageBuilder(_probe)
+            image = await Task.Run(() => new DiscImageBuilder(_probe)
                 .Build(project, layout, ImageFolder, imageProgress, cts.Token));
 
             byte[] cue = CueSheetBuilder.Build(layout);
             var progress = new Progress<BurnProgress>(OnBurnProgress);
             BurnPercent = 0;
             BurnStepText = StepText(BurnStep.Start);
+            var startedAt = DateTimeOffset.Now;
+            var burnImage = image;
             var result = await Task.Factory.StartNew(() =>
             {
                 using var transport = _transports.Open(info.Letter);
-                using var pipeline = new BurnPipeline(image, transport.MaxTransferBytes);
+                using var pipeline = new BurnPipeline(burnImage, transport.MaxTransferBytes);
                 return new BurnSession(transport).Run(cue, layout, pipeline, options, progress, cts.Token);
             }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
-            Log.Information("Burn_Job on {Drive}: {Status} at {Step}, {Message}", info.Letter, result.Status, result.Step, result.Message);
+            Log.Information("Burn_Job on {Drive} (Test_Write {TestWrite}): {Status} at {Step}, {Message}",
+                info.Letter, testWrite, result.Status, result.Step, result.Message);
             BurnSucceeded = result.Status == BurnStatus.Completed;
             BurnStepText = result.Status switch
             {
@@ -640,6 +766,25 @@ public sealed partial class BurnViewModel : ObservableObject
                 ? string.Create(CultureInfo.InvariantCulture,
                     $"{result.Message} Velocità media {result.AverageSpeedX:0.0}x, durata {result.Elapsed:mm\\:ss}.")
                 : result.Message;
+
+            long? jobId = await SaveJobAsync(info, project, layout, report, speed, testWrite, startedAt, result);
+            if (!testWrite && result.WriteStarted)
+            {
+                // The medium is no longer blank: its capabilities must be read again before another Burn_Job.
+                CapabilityLines.Clear();
+                OnPropertyChanged(nameof(HasCapabilities));
+                SetReport(null, null);
+            }
+            if (!testWrite && BurnSucceeded)
+            {
+                // The image stays until the verification against it has ended (v2 Requirement 12.1).
+                var disc = new BurnedDisc(layout, image.Path, image.FirstLba,
+                    $"Masterizzazione: {project.Name ?? ProjectPath ?? "progetto senza nome"}",
+                    $"{info.Vendor} {info.Model}".Trim(), BurnJobFormat.SpeedX(speed.KBps), startedAt);
+                Checks.Offer(disc, image, jobId, info.Letter,
+                    _drives.Drives.Select(d => d.Item.Info).OfType<DriveInfoEx>());
+                image = null;
+            }
         }
         catch (OperationCanceledException)
         {
@@ -656,18 +801,57 @@ public sealed partial class BurnViewModel : ObservableObject
         }
         finally
         {
+            image?.Dispose();
             _burnCts = null;
+            _realWriteStarted = false;
             IsBurning = false;
+            PrepareBurnCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    /// <summary>
+    /// Archives the Burn_Job (v2 Requirement 12.2). A real write that failed after the first WRITE is saved with outcome
+    /// Scartare; a test or a write that never started has no outcome. A failure to save is reported, never fatal.
+    /// </summary>
+    private async Task<long?> SaveJobAsync(DriveInfoEx info, BurnProject project, TrackLayout layout, DriveWriteReport? report,
+                                           WriteSpeedOption speed, bool testWrite, DateTimeOffset startedAt, BurnSessionResult result)
+    {
+        if (_checks is null) return null;
+        var status = result.Status switch
+        {
+            BurnStatus.Completed => BurnJobStatus.Completed,
+            BurnStatus.Cancelled => BurnJobStatus.Cancelled,
+            _ => BurnJobStatus.Failed,
+        };
+        BurnOutcome? outcome = !testWrite && result.Status != BurnStatus.Completed && result.WriteStarted ? BurnOutcome.Discard : null;
+        var job = new BurnJobRecord(0, BurnProjectSerializer.Hash(project), project.Name, 0,
+            report?.MediaId?.ToString(), report is null ? null : Manufacturer(report), speed.KBps, testWrite,
+            startedAt, DateTimeOffset.Now, status, status == BurnJobStatus.Completed ? null : result.Message, null, null, outcome);
+        try
+        {
+            return await Task.Run(() => _checks.SaveJob(info, job, layout));
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Saving the Burn_Job failed");
+            BurnResult += $" Salvataggio nello storico non riuscito: {ex.Message}";
+            return null;
         }
     }
 
     private bool CanCancelBurn() => IsBurning;
 
+    /// <summary>Stops the Burn_Job; after the first real WRITE the view asks for confirmation first (v2 Requirement 9.7).</summary>
     [RelayCommand(CanExecute = nameof(CanCancelBurn))]
     public void CancelBurn() => _burnCts?.Cancel();
 
     private void OnBurnProgress(BurnProgress p)
     {
+        if (!TestWrite && p.Step == BurnStep.Writing && p.SectorsWritten > 0 && !_realWriteStarted)
+        {
+            _realWriteStarted = true;
+            OnPropertyChanged(nameof(CancelSpoilsMedium));
+        }
         BurnStepText = StepText(p.Step);
         BurnPercent = p.Percent;
         double seconds = p.Elapsed.TotalSeconds;
@@ -683,15 +867,17 @@ public sealed partial class BurnViewModel : ObservableObject
         ];
     }
 
-    public static string StepText(BurnStep step) => step switch
+    private string StepText(BurnStep step) => StepText(step, TestWrite);
+
+    public static string StepText(BurnStep step, bool testWrite) => step switch
     {
         BurnStep.Start or BurnStep.ExclusiveAccess => "Accesso esclusivo al drive…",
         BurnStep.Medium => "Controllo del supporto…",
         BurnStep.Capabilities => "Controllo delle capacità del drive…",
         BurnStep.Speed => "Impostazione della velocità…",
-        BurnStep.WriteParameters => "Parametri di scrittura (SAO, Test_Write)…",
+        BurnStep.WriteParameters => testWrite ? "Parametri di scrittura (SAO, Test_Write)…" : "Parametri di scrittura (SAO)…",
         BurnStep.CueSheet => "Invio del cue sheet…",
-        BurnStep.Writing => "Scrittura di prova in corso…",
+        BurnStep.Writing => testWrite ? "Scrittura di prova in corso…" : "Scrittura in corso: non spegnere il computer e non aprire il cassetto…",
         BurnStep.Closing => "Chiusura della sessione…",
         BurnStep.CheckAfterTest => "Controllo del disco dopo la prova…",
         _ => "Completata",

@@ -1,4 +1,5 @@
 using System.Text;
+using DiscCheck.App.Burning;
 using DiscCheck.App.Startup;
 using DiscCheck.App.ViewModels;
 using DiscCheck.Burn;
@@ -42,7 +43,7 @@ public sealed class BurnViewModelTests : IDisposable
     }
 
     private static (BurnViewModel Vm, DriveViewModel Drives, IScsiTransportFactory Factory) Create(
-        DriveOperationGate? gate = null, IPowerRequest? power = null)
+        DriveOperationGate? gate = null, IPowerRequest? power = null, PostBurnChecks? checks = null)
     {
         var enumerator = Substitute.For<IDriveEnumerator>();
         var info = new DriveInfoEx('K', "HL-DT-ST", "DVDRAM GH24NSD1", "LG00", true, [], 0, null, null, null, null);
@@ -50,7 +51,7 @@ public sealed class BurnViewModelTests : IDisposable
         var drives = new DriveViewModel(enumerator, Substitute.For<IDriveResetService>());
         var factory = Substitute.For<IScsiTransportFactory>();
         var vm = new BurnViewModel(drives, factory, new SourceProbe(Substitute.For<IFlacDecoder>()),
-                                   new StartupInfo(true, true, null), gate: gate, power: power);
+                                   new StartupInfo(true, true, null), gate: gate, power: power, checks: checks);
         return (vm, drives, factory);
     }
 
@@ -130,14 +131,14 @@ public sealed class BurnViewModelTests : IDisposable
     }
 
     private async Task<(BurnViewModel Vm, FakeBurner Burner, IPowerRequest Power, IDisposable PowerLease)> ReadyToBurn(
-        DriveOperationGate? gate = null)
+        DriveOperationGate? gate = null, PostBurnChecks? checks = null)
     {
         Wav("01.wav", 588 * 400);
         Wav("02.wav", 588 * 400);
         var power = Substitute.For<IPowerRequest>();
         var powerLease = Substitute.For<IDisposable>();
         power.Acquire().Returns(powerLease);
-        var (vm, drives, factory) = Create(gate, power);
+        var (vm, drives, factory) = Create(gate, power, checks);
         vm.ImageFolder = Path.Combine(_dir, "image");
         var burner = new FakeBurner();
         factory.Open('K').Returns(burner);
@@ -160,15 +161,78 @@ public sealed class BurnViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Capabilities_OfferTheDriveSpeeds_SlowestFirst_AndTestWriteIsForced()
+    public async Task Capabilities_OfferTheDriveSpeeds_SlowestFirst_AndTestWriteByDefault()
     {
         var (vm, _, _, _) = await ReadyToBurn();
 
         vm.WriteSpeeds.Select(s => s.X).Should().Equal(16, 24, 32);
         vm.SelectedWriteSpeed!.X.Should().Be(16);
-        vm.TestWrite.Should().BeTrue();
-        vm.TestWriteEditable.Should().BeFalse();
+        vm.TestWrite.Should().BeTrue("first Burn_Job with this drive and manufacturer");
+        vm.TestWriteEditable.Should().BeTrue();
+        vm.BurnModeNote.Should().Be(BurnViewModel.TestWriteNoteText);
         vm.PrepareBurnCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Capabilities_AfterACompletedJobWithTheSameDriveAndMedia_TestWriteIsOffByDefault()
+    {
+        var archive = Substitute.For<IArchive>();
+        archive.Execute(Arg.Any<Func<ArchiveRepositories, bool>>()).Returns(true);
+        var transports = Substitute.For<IScsiTransportFactory>();
+        var checks = new PostBurnChecks(transports, Substitute.For<IDiscReader>(),
+            new Verify.Verifier(transports, new Verify.SourceReader(Substitute.For<IFlacDecoder>())),
+            new ScannerSelector([]), Substitute.For<IScanSpeedService>(), new ScanPipeline(), archive);
+
+        var (vm, _, _, _) = await ReadyToBurn(checks: checks);
+
+        vm.TestWrite.Should().BeFalse();
+        vm.TestWriteEditable.Should().BeTrue();
+        vm.BurnModeNote.Should().Be(BurnViewModel.RealWriteNoteText);
+    }
+
+    [Fact]
+    public async Task ConfirmedRealWrite_WritesWithoutTestWrite_AndOffersTheChecks()
+    {
+        var (vm, burner, _, _) = await ReadyToBurn();
+        vm.TestWrite = false;
+        vm.PrepareBurn();
+        vm.ConfirmationLines.Should().Contain(l => l.Contains("SCRITTURA REALE"));
+
+        await vm.ConfirmBurnAsync();
+
+        vm.BurnSucceeded.Should().BeTrue(vm.BurnResult);
+        burner.ModeSelectPage![2].Should().Be(0x40 | 0x02, "BUFE and SAO, without Test_Write");
+        vm.Checks.IsOffered.Should().BeTrue();
+        vm.Checks.IsPending.Should().BeTrue();
+        Directory.EnumerateFiles(vm.ImageFolder).Should().ContainSingle("the image is kept for the verification");
+        vm.BurnBlockedReason().Should().Contain("capacità di scrittura", "the written medium must be read again");
+        vm.HasCapabilities.Should().BeFalse();
+
+        vm.Checks.Skip();
+
+        vm.Checks.OutcomeLabel.Should().Be("Da controllare");
+        vm.Checks.IsPending.Should().BeFalse();
+        Directory.EnumerateFiles(vm.ImageFolder).Should().BeEmpty("the image is deleted when the checks end");
+    }
+
+    [Fact]
+    public async Task WrittenCdRw_BlocksTheBurn_AndCanBeErased()
+    {
+        var (vm, burner, _, _) = await ReadyToBurn();
+        burner.DiscInformation = FakeBurner.DiscInformationWith(status: 2, erasable: true);
+        burner.DiscInformationAfterBlank = FakeBurner.DiscInformationWith(status: 0, erasable: true);
+        await vm.ReadCapabilitiesAsync();
+
+        vm.CanEraseDisc.Should().BeTrue();
+        vm.BurnBlockedReason().Should().Contain("CD-RW");
+
+        await vm.EraseDiscAsync(Scsi.BlankType.Minimal);
+
+        burner.BlankCdb.Should().NotBeNull();
+        vm.ErrorMessage.Should().BeNull();
+        vm.StatusText.Should().Contain("CD-RW cancellato");
+        vm.CanEraseDisc.Should().BeFalse();
+        vm.BurnBlockedReason().Should().BeNull();
     }
 
     [Fact]

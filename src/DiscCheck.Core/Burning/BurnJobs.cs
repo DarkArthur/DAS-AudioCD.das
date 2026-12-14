@@ -24,6 +24,15 @@ public sealed record BurnJobRecord(
     long? ScanId,
     BurnOutcome? Outcome);
 
+/// <summary>Display helpers of a Burn_Job.</summary>
+public static class BurnJobFormat
+{
+    /// <summary>1x of CD audio writing: 75 sectors of 2.352 bytes per second.</summary>
+    public const double KBpsPerX = 176.4;
+
+    public static double SpeedX(int kBps) => Math.Round(kBps / KBpsPerX, 1);
+}
+
 /// <summary>Row of <c>burn_tracks</c>: the layout actually written (v2 Requirement 16.1).</summary>
 public sealed record BurnTrackRecord(int TrackNo, int StartLba, int LengthFrames, IReadOnlyList<int> IndexLbas, string? Isrc, TrackFlags Flags)
 {

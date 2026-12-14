@@ -32,6 +32,13 @@ public static class BurnProjectSerializer
         return JsonSerializer.Serialize(dto, Options);
     }
 
+    /// <summary>
+    /// SHA-256 (lowercase hex) of the project serialized with absolute paths: the identity of a Burn_Project in
+    /// <c>burn_jobs</c> (v2 Requirement 12.2). The Sorgente files are part of it through their SHA-256.
+    /// </summary>
+    public static string Hash(BurnProject project) =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Serialize(project))));
+
     /// <exception cref="BurnProjectFormatException">Malformed document or unsupported schema version.</exception>
     public static BurnProject Deserialize(string json, string? baseDirectory = null)
     {

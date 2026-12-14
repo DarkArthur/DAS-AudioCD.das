@@ -34,6 +34,10 @@
         <TextBlock Classes="Body" Text="Velocità (x)" VerticalAlignment="Center" Margin="0,0,8,0"
                    Foreground="{DynamicResource Das.Brush.TextSecondary}" />
         <TextBox Text="{Binding SpeedFilter}" Width="70" Margin="0,0,16,0" />
+        <TextBlock Classes="Body" Text="Drive" VerticalAlignment="Center" Margin="0,0,8,0"
+                   ToolTip.Tip="Filtra le masterizzazioni per drive di scrittura"
+                   Foreground="{DynamicResource Das.Brush.TextSecondary}" />
+        <TextBox Text="{Binding DriveFilter}" Width="140" Margin="0,0,16,0" />
         <TextBlock Classes="Body" Text="Dal" VerticalAlignment="Center" Margin="0,0,8,0"
                    Foreground="{DynamicResource Das.Brush.TextSecondary}" />
         <CalendarDatePicker SelectedDate="{Binding FromDate}" Margin="0,0,16,0" />
@@ -177,6 +181,30 @@
               <TextBlock Text="{Binding Crc32}" Width="90" Foreground="{DynamicResource Das.Brush.Text}" />
               <TextBlock Text="{Binding Sha256}" Width="520" Foreground="{DynamicResource Das.Brush.Text}" />
               <TextBlock Text="{Binding Outcome}" Foreground="{DynamicResource Das.Brush.Text}" />
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <!-- Burn_Jobs (v2 Requirement 12.4) -->
+      <TextBlock Classes="Body" Text="Masterizzazioni" FontWeight="{DynamicResource Das.Font.Weight.SemiBold}"
+                 Foreground="{DynamicResource Das.Brush.Text}" />
+      <TextBlock Classes="Body" Text="{Binding BurnJobsEmptyMessage}" TextWrapping="Wrap"
+                 IsVisible="{Binding HasBurnJobsEmptyMessage}"
+                 Foreground="{DynamicResource Das.Brush.TextSecondary}" />
+      <ListBox ItemsSource="{Binding BurnJobs}" MaxHeight="220"
+               Background="{DynamicResource Das.Brush.Background}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:BurnJobRowViewModel">
+            <StackPanel Orientation="Horizontal" Spacing="{DynamicResource Das.Space.4}">
+              <TextBlock Text="{Binding Date}" Width="140" Foreground="{DynamicResource Das.Brush.Text}" />
+              <TextBlock Text="{Binding Project}" Width="180" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Das.Brush.Text}" />
+              <TextBlock Text="{Binding Drive}" Width="180" Foreground="{DynamicResource Das.Brush.TextSecondary}" />
+              <TextBlock Text="{Binding Medium}" Width="200" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Das.Brush.TextSecondary}" />
+              <TextBlock Text="{Binding Speed}" Width="50" Foreground="{DynamicResource Das.Brush.Text}" />
+              <TextBlock Text="{Binding Mode}" Width="60" Foreground="{DynamicResource Das.Brush.TextSecondary}" />
+              <controls:DasStatusBadge Status="{Binding Status}" IsVisible="{Binding HasOutcome}" />
+              <TextBlock Text="{Binding Result}" Foreground="{DynamicResource Das.Brush.Text}" />
             </StackPanel>
           </DataTemplate>
         </ListBox.ItemTemplate>

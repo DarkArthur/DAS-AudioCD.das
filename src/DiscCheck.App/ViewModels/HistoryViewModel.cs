@@ -20,6 +20,11 @@ public sealed record VerificationRowViewModel(long Id, string Date, string Disc,
 
 public sealed record VerificationTrackRowViewModel(int TrackNo, string Crc32, string Sha256, string Outcome);
 
+/// <summary>A Burn_Job in the Storico (v2 Requirement 12.4); the badge is shown only for an evaluated real write.</summary>
+public sealed record BurnJobRowViewModel(long Id, string Date, string Project, string Drive, string Medium, string Speed,
+                                         string Mode, string Result, bool HasOutcome, DasStatus Status,
+                                         DiscCheck.Core.Burning.BurnJobRecord Record);
+
 /// <summary>
 /// Storico view: three lists (discs, scans, verifications) newest first, AND filters, scan summary and chart,
 /// verification table, confirmed deletion of scans (Requirements 17.1-17.9). Reads through <see cref="IArchive"/>;
@@ -55,6 +60,7 @@ public sealed partial class HistoryViewModel : ObservableObject
 
     [ObservableProperty] private string _mediumFilter = string.Empty;
     [ObservableProperty] private string _speedFilter = string.Empty;
+    [ObservableProperty] private string _driveFilter = string.Empty;
     [ObservableProperty] private DateTime? _fromDate;
     [ObservableProperty] private DateTime? _toDate;
     [ObservableProperty] private bool _filterOk;
@@ -63,6 +69,7 @@ public sealed partial class HistoryViewModel : ObservableObject
 
     partial void OnMediumFilterChanged(string value) => ApplyFilters();
     partial void OnSpeedFilterChanged(string value) => ApplyFilters();
+    partial void OnDriveFilterChanged(string value) => ApplyFilters();
     partial void OnFromDateChanged(DateTime? value) => ApplyFilters();
     partial void OnToDateChanged(DateTime? value) => ApplyFilters();
     partial void OnFilterOkChanged(bool value) => ApplyFilters();
@@ -74,6 +81,11 @@ public sealed partial class HistoryViewModel : ObservableObject
     [ObservableProperty] private IReadOnlyList<DiscRowViewModel> _discs = [];
     [ObservableProperty] private IReadOnlyList<ScanRowViewModel> _scans = [];
     [ObservableProperty] private IReadOnlyList<VerificationRowViewModel> _verifications = [];
+    [ObservableProperty] private IReadOnlyList<BurnJobRowViewModel> _burnJobs = [];
+    [ObservableProperty] private string? _burnJobsEmptyMessage;
+
+    public bool HasBurnJobsEmptyMessage => !string.IsNullOrEmpty(BurnJobsEmptyMessage);
+    partial void OnBurnJobsEmptyMessageChanged(string? value) => OnPropertyChanged(nameof(HasBurnJobsEmptyMessage));
 
     [ObservableProperty] private string? _discsEmptyMessage;
     [ObservableProperty] private string? _scansEmptyMessage;
@@ -123,6 +135,7 @@ public sealed partial class HistoryViewModel : ObservableObject
         {
             MediumFilter = string.Empty;
             SpeedFilter = string.Empty;
+            DriveFilter = string.Empty;
             FromDate = null;
             ToDate = null;
             FilterOk = FilterWarn = FilterKo = false;
@@ -155,7 +168,8 @@ public sealed partial class HistoryViewModel : ObservableObject
             speed,
             FromDate is DateTime f ? DateOnly.FromDateTime(f) : null,
             ToDate is DateTime t ? DateOnly.FromDateTime(t) : null,
-            verdicts.Count > 0 ? verdicts : null);
+            verdicts.Count > 0 ? verdicts : null,
+            string.IsNullOrWhiteSpace(DriveFilter) ? null : DriveFilter);
     }
 
     /// <summary>Applies all filters in AND to the three lists, each ordered by date descending (Requirements 17.1-17.3, 17.8).</summary>
@@ -200,7 +214,14 @@ public sealed partial class HistoryViewModel : ObservableObject
                 DiscName(v.DiscId), ResultText(v.Result), v.OffsetUsed, v))
             .ToList();
 
+        BurnJobs = snap.Burns
+            .Where(j => filter.Matches(j, DriveName(drives, j.DriveId)))
+            .OrderByDescending(j => j.StartedAt).ThenByDescending(j => j.Id)
+            .Select(j => BurnJobRow(j, DriveName(drives, j.DriveId), ci))
+            .ToList();
+
         DiscsEmptyMessage = EmptyText(Discs.Count, snap.Discs.Count, filter, "dischi");
+        BurnJobsEmptyMessage = EmptyText(BurnJobs.Count, snap.Burns.Count, filter, "masterizzazioni");
         ScansEmptyMessage = EmptyText(Scans.Count, snap.Scans.Count, filter, "scansioni");
         VerificationsEmptyMessage = EmptyText(Verifications.Count, snap.Verifications.Count, filter, "verifiche");
 
@@ -227,6 +248,26 @@ public sealed partial class HistoryViewModel : ObservableObject
 
     public static DasStatus ToStatus(Verdict v) =>
         v switch { Verdict.OK => DasStatus.Ok, Verdict.WARN => DasStatus.Warn, _ => DasStatus.Ko };
+
+    private static BurnJobRowViewModel BurnJobRow(DiscCheck.Core.Burning.BurnJobRecord j, string drive, CultureInfo ci)
+    {
+        string result = j.Outcome is { } o ? DiscCheck.Core.Burning.BurnOutcomeEvaluator.Label(o) : j.Status switch
+        {
+            DiscCheck.Core.Burning.BurnJobStatus.Completed => j.TestWrite ? "Prova riuscita" : "Scritto, senza controlli",
+            DiscCheck.Core.Burning.BurnJobStatus.Cancelled => "Annullata",
+            _ => "Non riuscita",
+        };
+        var status = j.Outcome switch
+        {
+            DiscCheck.Core.Burning.BurnOutcome.Ready => DasStatus.Ok,
+            DiscCheck.Core.Burning.BurnOutcome.Review => DasStatus.Warn,
+            _ => DasStatus.Ko,
+        };
+        string medium = string.Join(' ', new[] { j.MediaId, j.Manufacturer }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        return new BurnJobRowViewModel(j.Id, j.StartedAt.ToLocalTime().ToString("g", ci), j.ProjectName ?? "(senza nome)", drive, medium,
+            HistoryFilter.FormatSpeed(DiscCheck.Core.Burning.BurnJobFormat.SpeedX(j.WriteSpeedKBps)), j.TestWrite ? "Prova" : "Reale",
+            result, j.Outcome is not null, status, j);
+    }
 
     private static string ResultText(VerificationResult r) => r switch
     {

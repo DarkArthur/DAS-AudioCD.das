@@ -64,14 +64,15 @@ Regole trasversali:
   - [ ] 2.9 Checkpoint B2: condizioni del Requirement 19.2
 
 - [ ] 3. B3: Prima masterizzazione reale e ciclo di qualità (release 2.0.0)
-  - [ ] 3.1 Abilitare la scrittura reale in `BurnSession` (Test_Write disattivabile), messaggi di supporto inutilizzabile, conferma di annullamento, BLANK per CD-RW
+  - [x] 3.1 Abilitare la scrittura reale in `BurnSession` (Test_Write disattivabile), messaggi di supporto inutilizzabile, conferma di annullamento, BLANK per CD-RW
     - _Requirements: 9.6, 9.7, 9.8_
   - [x] 3.2 Migrazione `003_burn.sql`, `SqliteBurnRepository`, Property 14
     - _Requirements: 16.1-16.3_
   - [x] 3.3 `BurnOutcomeEvaluator` e Property 11
     - _Requirements: 12.3_
-  - [ ] 3.4 Orchestrazione nell'App: verifica bit-perfect sul secondo Drive (predefinito) e scansione con LiteOnScanner se disponibile, salvataggio del Burn_Job, esito; Storico con i Burn_Job e filtri
+  - [x] 3.4 Orchestrazione nell'App: verifica bit-perfect sul secondo Drive (predefinito) e scansione con LiteOnScanner se disponibile, salvataggio del Burn_Job, esito; Storico con i Burn_Job e filtri
     - _Requirements: 12.1, 12.2, 12.4_
+    - _Nota (2026-12-14): verifica contro la Disc_Image (offset combinato rilevato sulla prima traccia con corrispondenza univoca; senza corrispondenza univoca l'esito è "Da controllare"), scansione e archivio fatti con test su Fake_Transport; resta il controllo manuale dell'interfaccia e la prova reale in 3.5._
   - [ ] 3.5 Test hardware con `DISCCHECK_HW_BURN=1`: scrittura reale sul DH16AFSH di un progetto senza ISRC/MCN/CD-Text, TOC letta uguale alla prevista, verifica identica sullo stesso Drive (o su un secondo Drive, se disponibile)
     - _Requirements: 7.5, 17.4, 19.3_
   - [x] 3.6 `BurnProjectEditing` (Insert, Remove, Move, pausa della nuova traccia 1) nel Core e Property 16
@@ -109,13 +110,13 @@ Regole trasversali:
   - [ ] 6.4 Checkpoint B6: condizioni del Requirement 19.6
 
 - [ ] 7. B7: Conversione esplicita della Sorgente _(aggiunta il 2026-12-14; richiede solo B3, Requirement 19.7)_
-  - [ ] 7.1 Risolvere la decisione D10 in `docs/decisions.md`
+  - [x] 7.1 Risolvere la decisione D10 in `docs/decisions.md`
     - _Requirements: 18.2, 21_
   - [ ] 7.2 `ConversionPlan` e messaggio di RB-FMT con la conversione disponibile
     - _Requirements: 5.2, 21.1, 21.2_
-  - [ ] 7.3 `SampleRateConverter` (polifase a blocchi), test sulla risposta del filtro (banda passante, attenuazione, ritardo nullo) e Property 18
+  - [x] 7.3 `SampleRateConverter` (polifase a blocchi), test sulla risposta del filtro (banda passante, attenuazione, ritardo nullo) e Property 18
     - _Requirements: 21.4, 21.11_
-  - [ ] 7.4 `TpdfDither`, `ChannelMapper`, conteggio dei campioni limitati e Property 17
+  - [x] 7.4 `TpdfDither`, `ChannelMapper`, conteggio dei campioni limitati e Property 17
     - _Requirements: 21.5-21.7, 21.10_
   - [ ] 7.5 Estensione della lettura della Sorgente a 8/24/32 bit interi e 32 bit float (WAV) e a 32-192 kHz, senza cambiare il comportamento della verifica della v1
     - _Requirements: 1.3, 21.1_
