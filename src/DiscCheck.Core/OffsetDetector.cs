@@ -49,6 +49,27 @@ public static class OffsetDetector
             "Offset non rilevato: inserire il valore manualmente (da -5000 a +5000 campioni).");
     }
 
+    /// <summary>
+    /// Like <see cref="Detect"/>, but returns the matching offsets ordered by |k| and stops at <paramref name="limit"/>:
+    /// more than one match means the central block does not identify the offset (silence, loops), so a caller that must
+    /// not guess can try another track. Empty when the track is too short or nothing matches.
+    /// </summary>
+    public static IReadOnlyList<int> FindAll(ReadOnlySpan<short> reference, ReadOnlySpan<short> drive, int limit = 2)
+    {
+        var found = new List<int>(limit);
+        int frames = Math.Min(reference.Length, drive.Length) / 2;
+        if (frames < MinTrackFrames) return found;
+
+        int start = (frames - BlockFrames) / 2;
+        var block = drive.Slice(start * 2, BlockFrames * 2);
+        for (int a = 0; a <= MaxOffset && found.Count < limit; a++)
+        {
+            if (Matches(reference, block, start + a)) found.Add(a);
+            if (a != 0 && found.Count < limit && Matches(reference, block, start - a)) found.Add(-a);
+        }
+        return found;
+    }
+
     private static OffsetDetectionResult Found(int k) => new(OffsetDetectionStatus.Found, k, null);
 
     private static bool Matches(ReadOnlySpan<short> reference, ReadOnlySpan<short> block, int refStartFrame)

@@ -33,7 +33,7 @@ public sealed class VerifierTests : IDisposable
 
     private static readonly DriveRecord C2Drive = new(1, "LITE-ON", "iHAS124", "WL0L", C2Supported: true, C2Reliable: true);
 
-    private static short[] SyntheticPcm(int sectors, int seed)
+    internal static short[] SyntheticPcm(int sectors, int seed)
     {
         var rnd = new Random(seed);
         var pcm = new short[sectors * Frames * 2];
@@ -42,7 +42,7 @@ public sealed class VerifierTests : IDisposable
     }
 
     /// <summary>Serves READ CD (0xBE) from a PCM array indexed by LBA, with scriptable C2 and failures.</summary>
-    private sealed class SyntheticDiscTransport(short[] disc) : IScsiTransport
+    internal sealed class SyntheticDiscTransport(short[] disc) : IScsiTransport
     {
         private readonly Dictionary<int, int> _reads = new();
 

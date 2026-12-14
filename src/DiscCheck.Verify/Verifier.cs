@@ -10,7 +10,9 @@ namespace DiscCheck.Verify;
 /// <summary>Input of a bit-perfect verification.</summary>
 /// <param name="Offset">Offset in use in samples (Combined_Offset or manual Read_Offset), within ±5000 (Requirements 14.3, 15.5).</param>
 /// <param name="MaxRereads">N, 1-10 (Requirement 14.6).</param>
-public sealed record VerifyOptions(char DriveLetter, DriveRecord Drive, Toc Toc, string SourcePath, int Offset, int MaxRereads = 3);
+/// <param name="Reference">What the disc is compared with; null = the Sorgente files of <paramref name="SourcePath"/>.</param>
+public sealed record VerifyOptions(char DriveLetter, DriveRecord Drive, Toc Toc, string SourcePath, int Offset, int MaxRereads = 3,
+                                   IVerifyReference? Reference = null);
 
 public enum VerifyStatus
 {
@@ -85,7 +87,8 @@ public sealed class Verifier
                 .Where(t => t.Entry.IsAudio)
                 .ToList();
 
-            if (PreCheck(options, tracks.Select(t => t.Sectors).ToList(), out var files) is { } failed)
+            var reference = options.Reference ?? new SourceFilesReference(_source, options.SourcePath);
+            if (PreCheck(options, reference, tracks.Select(t => t.Sectors).ToList()) is { } failed)
                 return failed;
 
             ct.ThrowIfCancellationRequested();
@@ -106,12 +109,12 @@ public sealed class Verifier
                 int trackNo = entry.TrackNo;
                 progress?.Report(new VerifyProgress(trackNo, i, tracks.Count, 0, null));
 
-                var reference = _source.ReadAll(files[i]);
+                var referencePcm = reference.ReadTrack(i);
                 var extracted = extractor.ExtractTrack(trackNo, entry.StartLba, sectors, extractOptions,
                     f => progress?.Report(new VerifyProgress(trackNo, i, tracks.Count, Math.Min(99, f * 100), null)), ct);
                 limited |= extracted.CacheDefeatLimited;
 
-                var result = Compare(trackNo, reference, extracted, options.Offset);
+                var result = Compare(trackNo, referencePcm, extracted, options.Offset);
                 results.Add(result);
                 progress?.Report(new VerifyProgress(trackNo, i, tracks.Count, 100, result));
             }
@@ -137,45 +140,28 @@ public sealed class Verifier
     }
 
     /// <summary>Track count, file format and duration checks, in this order. Returns a report on failure, null when all pass.</summary>
-    private VerifyReport? PreCheck(VerifyOptions options, IReadOnlyList<int> trackSectors, out IReadOnlyList<string> files)
+    private VerifyReport? PreCheck(VerifyOptions options, IVerifyReference reference, IReadOnlyList<int> trackSectors)
     {
-        files = [];
         VerifyReport Fail(PreCheckFailure kind, string message)
         {
             _log.Warning("Pre-controllo della verifica fallito: {Message}", message);
             return new VerifyReport(VerifyStatus.PreCheckFailed, null, options.Offset, [], message, kind);
         }
 
+        IReadOnlyList<long> frames;
         try
         {
-            files = _source.ResolveFiles(options.SourcePath);
+            int count = reference.TrackCount();
+            if (count != trackSectors.Count)
+                return Fail(PreCheckFailure.TrackCountMismatch, reference.TrackCountMismatch(trackSectors.Count, count));
+            frames = reference.TrackFrames();
         }
         catch (SourceFileException e)
         {
             return Fail(PreCheckFailure.SourceFile, e.Message);
         }
 
-        if (files.Count != trackSectors.Count)
-        {
-            return Fail(PreCheckFailure.TrackCountMismatch,
-                $"Il numero di tracce del Disco ({trackSectors.Count}) è diverso dal numero di file della Sorgente ({files.Count}).");
-        }
-
-        var frames = new long[files.Count];
-        for (int i = 0; i < files.Count; i++)
-        {
-            try
-            {
-                using var stream = _source.Open(files[i]);
-                frames[i] = stream.TotalFrames;
-            }
-            catch (SourceFileException e)
-            {
-                return Fail(PreCheckFailure.SourceFile, e.Message);
-            }
-        }
-
-        for (int i = 0; i < files.Count; i++)
+        for (int i = 0; i < frames.Count; i++)
         {
             long expected = (long)trackSectors[i] * AudioExtractor.FramesPerSector;
             if (Math.Abs(frames[i] - expected) > Math.Abs((long)options.Offset))
